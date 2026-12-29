@@ -40,7 +40,7 @@ All error responses use one JSON shape:
 | `401` | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `INVALID_TOTP`, `INVALID_OTP` | Not signed in or invalid credentials/token |
 | `403` | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `PASSWORD_CHANGE_REQUIRED`, `ONLINE_BOOKING_PAUSED`, `SHOP_CLOSED` | Authenticated but not permitted |
 | `404` | `NOT_FOUND` | Resource does not exist (or hidden for privacy) |
-| `409` | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `SLOT_FULL`, `PENDING_REQUEST_EXISTS`, `NO_FREE_BAY`, `BAY_REDUCTION_CONFLICT`, `MANDATORY_RATES_REQUIRED`, `MEDIA_ALREADY_ATTACHED`, `MEDIA_LIMIT_EXCEEDED`, `REQUIRED_MEDIA_CANNOT_DELETE`, `INVALID_STATUS_TRANSITION`, `TOKEN_ALREADY_USED` | Slot full, pending QR request exists, no free bay, bay reduction conflict, mandatory rates removal, media already attached/limit/required, wrong status, duplicate unique key |
+| `409` | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `SLOT_FULL`, `PENDING_REQUEST_EXISTS`, `BOOKING_LIMIT_EXCEEDED`, `VEHICLE_TIME_CONFLICT`, `NO_FREE_BAY`, `BAY_REDUCTION_CONFLICT`, `MANDATORY_RATES_REQUIRED`, `MEDIA_ALREADY_ATTACHED`, `MEDIA_LIMIT_EXCEEDED`, `REQUIRED_MEDIA_CANNOT_DELETE`, `INVALID_STATUS_TRANSITION`, `TOKEN_ALREADY_USED` | Slot full, pending QR request exists, booking limit/vehicle conflict, no free bay, bay reduction conflict, mandatory rates removal, media already attached/limit/required, wrong status, duplicate unique key |
 | `429` | `ACCOUNT_LOCKED`, `RATE_LIMITED`, `START_CODE_LOCKED` | Too many attempts / rate limited / account locked |
 
 *(Use only `429` for rate limits, repeated start-code tries, and login lockouts.)*
@@ -160,7 +160,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `401 UNAUTHENTICATED`.
 
 ### `DELETE /users/me`
-- **Role:** Signed-in user (anonymizes account per `docs/database.md` while keeping booking history; revokes all tokens).
+- **Role:** Signed-in user (blocks with `409 CONFLICT` if the customer has a `WASHING` booking; cancels remaining active bookings `REQUESTED`/`ACCEPTED`/`WAITING`, clears start codes, then anonymizes account per `docs/database.md` while keeping booking history and revoking all tokens).
 - **Response `204 No Content`**
 - **Errors:** `401 UNAUTHENTICATED`, `409 CONFLICT` (e.g., active `WASHING` booking or sole owner of an active shop).
 
@@ -230,7 +230,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `404 NOT_FOUND`.
 
 ### `GET /shops/{id}/slots`
-- **Role:** Public. Free 15-minute start slots within `shop_hours`, up to **3 days ahead**, checking capacity across `[slot_start, slot_start + duration_min)`.
+- **Role:** Public. Free 15-minute start slots within `shop_hours`, up to **3 days ahead**, checking capacity across `[slot_start, slot_start + duration_min)`. Past slots today are omitted. Triggers lazy expiry of overdue requests first.
 - **Query params:** `serviceId` (required), `vehicleType` (required), `date` (`YYYY-MM-DD` in IST, default today; max today + 3 days).
 - **Response `200 OK`:**
   ```json
@@ -386,7 +386,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 ## 6. Customer Bookings
 
 ### `POST /bookings`
-- **Role:** `CUSTOMER`. Checks shop `APPROVED`, `openState == OPEN`, active `shop_fees` row (`0`-paise rows allowed for testing; no global flag), valid slot (≤ 3 days ahead, 15-min grid), locks shop row, checks capacity, copies price & duration, creates as `REQUESTED` (`source: "ONLINE"`, holds capacity). `requestExpiresAt` is set to 10 minutes of shop opening time after creation, and never later than `slotStart`.
+- **Role:** `CUSTOMER`. Checks shop `APPROVED`, `openState == OPEN`, active `shop_fees` row (`0`-paise rows allowed for testing; no global flag), valid future slot (≤ 3 days ahead, 15-min grid), max 3 active `ONLINE` bookings per customer (`409 BOOKING_LIMIT_EXCEEDED`), no overlapping active booking for the same vehicle (`409 VEHICLE_TIME_CONFLICT`), locks shop row, expires overdue requests, checks capacity (keeping `WASHING`/`WAITING` occupying bays past `slot_end`), copies price & duration, creates as `REQUESTED` (`source: "ONLINE"`, holds capacity). `requestExpiresAt` is set to 10 minutes of shop opening time after creation, and never later than `slotStart`.
 - **Request:**
   ```json
   {
@@ -511,7 +511,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`.
 
 ### `POST /bookings/{id}/accept`
-- **Role:** `STAFF`, `OWNER`. Allowed even if `openState == CLOSED` (finishing existing requests). Locks shop row. For `QR_WALK_IN`, recalculates `slotStart`/`slotEnd` (from current time + `durationMin`) and checks bay capacity (since QR `REQUESTED` does not hold capacity). Transitions `REQUESTED → ACCEPTED`, assigns daily `A-NN` (`ONLINE`) or `W-NN` (`QR_WALK_IN`) token, sets `acceptedAt`, and generates a 4-digit single-use start code (encrypted with `START_CODE_KEY`, shown only to customer/tracking link, **omitted** from this response).
+- **Role:** `STAFF`, `OWNER`. Allowed even if `openState == CLOSED` (finishing existing requests), **blocked** if shop is `SUSPENDED` or `PENDING` (`403 FORBIDDEN`). Locks shop row and expires overdue requests first (cannot accept an expired booking). For `QR_WALK_IN`, recalculates `slotStart`/`slotEnd` (from current time + `durationMin`) and checks bay capacity (after the 10-minute grace period, overdue `ACCEPTED` bookings no longer block walk-ins). Transitions `REQUESTED → ACCEPTED`, assigns daily `A-NN` (`ONLINE`) or `W-NN` (`QR_WALK_IN`) token, sets `acceptedAt`, and generates a 4-digit single-use start code (encrypted with `START_CODE_KEY`, shown only to customer/tracking link, **omitted** from this response).
 - **Response `200 OK`:** Updated booking (`status: "ACCEPTED"`, `token: "A-01"`). No `startCode` returned.
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION` (e.g., already auto-rejected), `409 SLOT_FULL` (`QR_WALK_IN` cannot fit).
 
@@ -559,7 +559,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION`.
 
 ### `POST /bookings/{id}/no-show`
-- **Role:** `STAFF`, `OWNER`. Transitions **`ACCEPTED` → `NO_SHOW`** only.
+- **Role:** `STAFF`, `OWNER`. Transitions **`ACCEPTED` → `NO_SHOW`** only, **after** the 10-minute grace period past `slotStart` has ended (`409 INVALID_STATUS_TRANSITION` before that). Sets `start_code_encrypted = NULL`.
 - **Request:** `{ "note": "More than 10 min late" }` (optional).
 - **Response `200 OK`:** Updated booking (`status: "NO_SHOW"`).
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION`.

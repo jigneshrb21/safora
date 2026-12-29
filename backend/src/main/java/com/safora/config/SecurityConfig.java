@@ -57,10 +57,16 @@ public class SecurityConfig {
                                 "/api/v1/auth/refresh",
                                 "/api/v1/auth/logout",
                                 "/api/v1/auth/otp/request",
-                                "/api/v1/auth/otp/verify"
+                                "/api/v1/auth/otp/verify",
+                                "/api/v1/public/shops/*/walk-ins",
+                                "/api/v1/public/bookings/*/cancel"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/public/bookings/*").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/shops/mine").hasAnyRole("OWNER", "STAFF")
-                        .requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/*").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/*", "/api/v1/shops/*/slots").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shops/*/queue", "/api/v1/shops/*/qr").hasAnyRole("OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/shops/*/walk-ins").hasAnyRole("OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shops/*/earnings", "/api/v1/shops/*/fees").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/shops").hasRole("OWNER")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/shops/*").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/shops/*/resubmit").hasRole("OWNER")
@@ -69,6 +75,20 @@ public class SecurityConfig {
                                 "/api/v1/shops/*/documents", "/api/v1/shops/*/documents/**",
                                 "/api/v1/shops/*/services", "/api/v1/shops/*/services/**",
                                 "/api/v1/shops/*/staff", "/api/v1/shops/*/staff/**").hasRole("OWNER")
+                        .requestMatchers("/api/v1/vehicles", "/api/v1/vehicles/*").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/mine").hasRole("CUSTOMER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/bookings/*").hasAnyRole("CUSTOMER", "OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/bookings/*/cancel").hasAnyRole("CUSTOMER", "OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/bookings/*/accept",
+                                "/api/v1/bookings/*/reject",
+                                "/api/v1/bookings/*/arrive",
+                                "/api/v1/bookings/*/start",
+                                "/api/v1/bookings/*/done",
+                                "/api/v1/bookings/*/paid",
+                                "/api/v1/bookings/*/no-show").hasAnyRole("OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/bookings/*/vehicle").hasAnyRole("OWNER", "STAFF")
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/change-password").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()

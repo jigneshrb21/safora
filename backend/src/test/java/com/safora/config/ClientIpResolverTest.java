@@ -9,7 +9,7 @@ class ClientIpResolverTest {
 
     private static SaforaProperties propsWithSecret(String secret) {
         return new SaforaProperties("test", "x", 900, 30, "y", "", true, secret,
-                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
+                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L, "", "https://safora.example");
     }
 
     @Test

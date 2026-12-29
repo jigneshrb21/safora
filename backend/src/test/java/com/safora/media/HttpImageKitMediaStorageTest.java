@@ -21,7 +21,7 @@ class HttpImageKitMediaStorageTest {
     @Test
     void returns503WhenImageKitIsNotConfigured() {
         SaforaProperties props = new SaforaProperties("prod", "x", 900, 30, "y", "", true, "",
-                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
+                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L, "", "https://safora.example");
         HttpImageKitMediaStorage storage = new HttpImageKitMediaStorage(props, new ObjectMapper());
 
         assertThatThrownBy(() -> storage.createUploadAuth("/shops/1/photos", "a.jpg", false, ""))
@@ -36,7 +36,7 @@ class HttpImageKitMediaStorageTest {
         String publicKey = "ik-pub-" + UUID.randomUUID();
         SaforaProperties props = new SaforaProperties("test", "x", 900, 30, "y", "", true, "",
                 "disabled", 300, 5, 15, publicKey, privateKey, "https://ik.imagekit.io/test",
-                600, 300, 5_242_880L);
+                600, 300, 5_242_880L, "", "https://safora.example");
         HttpImageKitMediaStorage storage = new HttpImageKitMediaStorage(props, new ObjectMapper());
 
         MediaStorage.UploadAuthPayload auth = storage.createUploadAuth(
@@ -83,9 +83,11 @@ class HttpImageKitMediaStorageTest {
         String expectedUrl = "https://ik.imagekit.io/demo/shops/abc/documents/doc.pdf?ik-t=1767000000&ik-s=" + expectedSig;
 
         SaforaProperties withoutSlash = new SaforaProperties("test", "x", 900, 30, "y", "", true, "",
-                "disabled", 300, 5, 15, "pub", privateKey, "https://ik.imagekit.io/demo", 600, 300, 5_242_880L);
+                "disabled", 300, 5, 15, "pub", privateKey, "https://ik.imagekit.io/demo",
+                600, 300, 5_242_880L, "", "https://safora.example");
         SaforaProperties withSlash = new SaforaProperties("test", "x", 900, 30, "y", "", true, "",
-                "disabled", 300, 5, 15, "pub", privateKey, "https://ik.imagekit.io/demo/", 600, 300, 5_242_880L);
+                "disabled", 300, 5, 15, "pub", privateKey, "https://ik.imagekit.io/demo/",
+                600, 300, 5_242_880L, "", "https://safora.example");
 
         assertThat(new HttpImageKitMediaStorage(withoutSlash, new ObjectMapper())
                 .createSignedUrlAtExpiry(path, 300, expiryEpoch).url()).isEqualTo(expectedUrl);

@@ -1,12 +1,12 @@
 # Safora Backend
 
-Spring Boot 4.2.1 backend (Java 21, PostgreSQL, Flyway) — currently **Phase 4** (shops, services, staff management, ImageKit media, admin approval, and public shop discovery). Deployed as Docker on **Render (Singapore, free)** with **Neon PostgreSQL**.
+Spring Boot 4.2.1 backend (Java 21, PostgreSQL, Flyway) — currently **Phase 5** (vehicles, availability, online bookings, QR and staff walk-ins, live queue, start codes, wait estimates, earnings, and shop fees). Deployed as Docker on **Render (Singapore, free)** with **Neon PostgreSQL**.
 
 ## Environment Variables
 
 Copy `.env.example` to `.env` (never commit `.env` or print its values). Note that `APP_ENV` defaults to **`prod`** so `OTP_PROVIDER=dummy` fails closed unless explicitly set to a non-production value (`dev`, `local`, `test`).
 
-`START_CODE_KEY` is **not** required yet (Phase 5). ImageKit variables (`IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`) are optional at startup so health checks continue working before ImageKit is configured; media endpoints return `503 MEDIA_NOT_CONFIGURED` until set.
+`START_CODE_KEY` (Base64-encoded 32-byte AES-256 key) is **required** at startup (fail-fast). ImageKit variables (`IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`) are optional at startup so health checks continue working before ImageKit is configured; media endpoints return `503 MEDIA_NOT_CONFIGURED` until set.
 
 ### Load `backend/.env` Locally (Without Printing Values)
 

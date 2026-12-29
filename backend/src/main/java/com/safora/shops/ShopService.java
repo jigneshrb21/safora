@@ -5,6 +5,9 @@ import com.safora.admin.ApprovalDecision;
 import com.safora.admin.ApprovalRepository;
 import com.safora.audit.AuditAction;
 import com.safora.audit.AuditLogService;
+import com.safora.bookings.Booking;
+import com.safora.bookings.BookingExpiryService;
+import com.safora.bookings.BookingRepository;
 import com.safora.common.ApiException;
 import com.safora.fees.ShopFeeRepository;
 import com.safora.media.DocumentKind;
@@ -13,6 +16,7 @@ import com.safora.media.PhotoKind;
 import com.safora.media.ShopDocumentRepository;
 import com.safora.media.ShopPhoto;
 import com.safora.media.ShopPhotoRepository;
+import com.safora.queue.QueueWaitEstimator;
 import com.safora.services.CatalogService;
 import com.safora.services.ServiceDtos;
 import com.safora.services.ServiceEntity;
@@ -50,6 +54,9 @@ public class ShopService {
     private final ServicePriceRepository servicePriceRepository;
     private final ApprovalRepository approvalRepository;
     private final ShopFeeRepository shopFeeRepository;
+    private final BookingRepository bookingRepository;
+    private final BookingExpiryService bookingExpiryService;
+    private final QueueWaitEstimator queueWaitEstimator;
     private final CatalogService catalogService;
     private final AuditLogService auditLogService;
     private final JdbcTemplate jdbcTemplate;
@@ -63,6 +70,9 @@ public class ShopService {
                        ServicePriceRepository servicePriceRepository,
                        ApprovalRepository approvalRepository,
                        ShopFeeRepository shopFeeRepository,
+                       BookingRepository bookingRepository,
+                       BookingExpiryService bookingExpiryService,
+                       QueueWaitEstimator queueWaitEstimator,
                        CatalogService catalogService,
                        AuditLogService auditLogService,
                        JdbcTemplate jdbcTemplate) {
@@ -75,6 +85,9 @@ public class ShopService {
         this.servicePriceRepository = servicePriceRepository;
         this.approvalRepository = approvalRepository;
         this.shopFeeRepository = shopFeeRepository;
+        this.bookingRepository = bookingRepository;
+        this.bookingExpiryService = bookingExpiryService;
+        this.queueWaitEstimator = queueWaitEstimator;
         this.catalogService = catalogService;
         this.auditLogService = auditLogService;
         this.jdbcTemplate = jdbcTemplate;
@@ -194,7 +207,7 @@ public class ShopService {
         return new ShopDtos.OwnerShopListResponse(items);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ShopDtos.PagedShopsResponse listApprovedShops(Double lat, Double lng, String pinCode,
                                                          VehicleType vehicle, String sort, int page, int size) {
         if (pinCode != null && !pinCode.isBlank() && !pinCode.matches("^[0-9]{6}$")) {
@@ -214,6 +227,7 @@ public class ShopService {
         }
 
         List<UUID> shopIds = shops.stream().map(Shop::getId).toList();
+        expireShopsWithOverdueRequests(shopIds, now);
         Set<UUID> activeFeeIds = shopFeeRepository.findShopIdsWithActiveFee(shopIds, now);
         Map<UUID, String> frontPhotoByShop = shopPhotoRepository.findByShopIdInAndKind(shopIds, PhotoKind.FRONT)
                 .stream()
@@ -227,11 +241,14 @@ public class ShopService {
                     Double dist = (lat != null && lng != null)
                             ? roundTwoDecimals(haversineKm(lat, lng, s.getLatitude(), s.getLongitude()))
                             : null;
+                    List<Booking> active = bookingRepository.findActiveForShop(s.getId());
+                    QueueWaitEstimator.WaitRange waitRange = queueWaitEstimator.estimate(active, s.getBays(), now);
                     return new ShopDtos.ShopSummaryResponse(
                             s.getId(), s.getName(), s.getCity(), s.getPinCode(),
                             s.getLatitude(), s.getLongitude(), dist, s.getShopType(),
                             s.getOpenState(), activeFeeIds.contains(s.getId()),
                             startingPriceByShop.get(s.getId()),
+                            waitRange,
                             frontPhotoByShop.get(s.getId())
                     );
                 })
@@ -241,6 +258,8 @@ public class ShopService {
         if ("cheapest".equals(sortMode)) {
             all.sort(Comparator.comparing(ShopDtos.ShopSummaryResponse::startingPricePaise,
                     Comparator.nullsLast(Comparator.naturalOrder())));
+        } else if ("shortest_wait".equals(sortMode)) {
+            all.sort(Comparator.comparingInt(s -> s.waitRangeMin() == null ? Integer.MAX_VALUE : s.waitRangeMin().min()));
         } else if (lat != null && lng != null) {
             all.sort(Comparator.comparing(ShopDtos.ShopSummaryResponse::distanceKm,
                     Comparator.nullsLast(Comparator.naturalOrder())));
@@ -256,23 +275,39 @@ public class ShopService {
         return new ShopDtos.PagedShopsResponse(all.subList(fromIndex, toIndex), safePage, safeSize, total, totalPages);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public ShopDtos.ShopDetailResponse getApprovedShopDetail(UUID shopId) {
+        Instant now = Instant.now();
         Shop shop = shopRepository.findByIdAndStatus(shopId, ShopStatus.APPROVED)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Shop not found."));
-        boolean onlineEnabled = shopFeeRepository.hasActiveFee(shopId, Instant.now());
+        expireShopsWithOverdueRequests(List.of(shopId), now);
+        boolean onlineEnabled = shopFeeRepository.hasActiveFee(shopId, now);
         List<ShopDtos.ShopHourResponse> hours = shopHoursRepository.findByShopIdOrderByWeekdayAsc(shopId).stream()
                 .map(ShopDtos.ShopHourResponse::from).toList();
         List<MediaDtos.PhotoResponse> photos = shopPhotoRepository.findByShopIdOrderBySortOrderAscCreatedAtAsc(shopId)
                 .stream().map(MediaDtos.PhotoResponse::from).toList();
         List<ServiceDtos.ServiceResponse> services = catalogService.listActiveServicesForShop(shopId);
+        List<Booking> active = bookingRepository.findActiveForShop(shopId);
+        QueueWaitEstimator.WaitRange waitRange = queueWaitEstimator.estimate(active, shop.getBays(), now);
 
         return new ShopDtos.ShopDetailResponse(
                 shop.getId(), shop.getName(), shop.getPhone(), shop.getAddress(), shop.getCity(),
                 shop.getPinCode(), shop.getLatitude(), shop.getLongitude(), shop.getBays(),
                 shop.getShopType(), shop.getStatus(), shop.getOpenState(), onlineEnabled,
-                shop.getGstin(), hours, photos, services
+                shop.getGstin(), hours, photos, services, waitRange
         );
+    }
+
+    private void expireShopsWithOverdueRequests(List<UUID> shopIds, Instant now) {
+        List<UUID> sorted = new ArrayList<>(shopIds);
+        sorted.sort(UUID::compareTo);
+        for (UUID shopId : sorted) {
+            if (!bookingRepository.findExpiredRequestsForShop(shopId, now).isEmpty()) {
+                if (shopRepository.findByIdForUpdate(shopId).isPresent()) {
+                    bookingExpiryService.expireOverdueForShop(shopId, now);
+                }
+            }
+        }
     }
 
     public void assertSubmissionComplete(Shop shop) {

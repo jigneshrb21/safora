@@ -73,10 +73,13 @@ class ShopAndAdminIntegrationTest {
         SecureRandom random = new SecureRandom();
         byte[] jwtBytes = new byte[32];
         byte[] mfaBytes = new byte[32];
+        byte[] startCodeBytes = new byte[32];
         random.nextBytes(jwtBytes);
         random.nextBytes(mfaBytes);
+        random.nextBytes(startCodeBytes);
         registry.add("safora.jwt-secret", () -> Base64.getEncoder().encodeToString(jwtBytes));
         registry.add("safora.mfa-encryption-key", () -> Base64.getEncoder().encodeToString(mfaBytes));
+        registry.add("safora.start-code-key", () -> Base64.getEncoder().encodeToString(startCodeBytes));
     }
 
     @LocalServerPort

@@ -1,6 +1,7 @@
 package com.safora.shops;
 
 import com.safora.media.MediaDtos;
+import com.safora.queue.QueueWaitEstimator;
 import com.safora.services.ServiceDtos;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMax;
@@ -83,6 +84,7 @@ public final class ShopDtos {
             ShopOpenState openState,
             boolean onlineBookingEnabled,
             Integer startingPricePaise,
+            QueueWaitEstimator.WaitRange waitRangeMin,
             String frontPhotoUrl
     ) {
     }
@@ -127,7 +129,8 @@ public final class ShopDtos {
             String gstin,
             List<ShopHourResponse> hours,
             List<MediaDtos.PhotoResponse> photos,
-            List<ServiceDtos.ServiceResponse> services
+            List<ServiceDtos.ServiceResponse> services,
+            QueueWaitEstimator.WaitRange waitRangeMin
     ) {
     }
 

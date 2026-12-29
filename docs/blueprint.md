@@ -117,11 +117,11 @@ A walk-in from the counter QR gets a secret tracking link backed by a hashed tra
 
 **Tokens.** Format `A-NN` (`ONLINE`) or `W-NN` (`QR_WALK_IN` and `STAFF_WALK_IN`), zero-padded to at least 2 digits, assigned on acceptance (or creation for `STAFF_WALK_IN`), and reset daily per shop at midnight IST.
 
-**Capacity.** Bookings hold bay capacity in `ACCEPTED`, `WAITING`, and `WASHING` states, and `ONLINE` bookings also hold capacity while `REQUESTED`. `QR_WALK_IN` `REQUESTED` bookings do **not** hold capacity until accepted (`slot_start` and `slot_end` are recalculated and capacity is checked on accept). At any moment, overlapping bookings (`[slot_start, slot_end)`, where `slot_end = slot_start + duration_min`) must not exceed the shop's `bays`. Lowering `bays` returns `409` if current or future bookings would be left without a bay. Check and insert/accept happen in one transaction with a lock on the shop row.
+**Capacity.** Bookings hold bay capacity in `ACCEPTED`, `WAITING`, and `WASHING` states, and `ONLINE` bookings also hold capacity while `REQUESTED`. `QR_WALK_IN` `REQUESTED` bookings do **not** hold capacity until accepted (`slot_start` and `slot_end` are recalculated and capacity is checked on accept). A `WASHING` or `WAITING` booking continues to occupy a bay even after its `slot_end` has passed so overruns never free a bay early. After the 10-minute grace period past `slot_start`, an `ACCEPTED` booking no longer blocks walk-ins. Each customer may have at most 3 active `ONLINE` bookings, and overlapping active bookings for the same vehicle are blocked. At any moment, overlapping bookings (`[slot_start, slot_end)`, where `slot_end = slot_start + duration_min`) must not exceed the shop's `bays`. Lowering `bays` returns `409` if current or future bookings would be left without a bay. Check and insert/accept happen in one transaction with a lock on the shop row.
 
 **QR walk-in limits.** At most one pending (`REQUESTED`) QR walk-in request per phone per shop, plus in-memory rate limits.
 
-**Booking slots.** Customers can book up to 3 days ahead. Slot start times are every 15 minutes within `shop_hours` (where `slot_start + duration_min <= closes_at`).
+**Booking slots.** Customers can book up to 3 days ahead. Slot start times are every 15 minutes within `shop_hours` (where `slot_start + duration_min <= closes_at`). Past slots today are not offered.
 
 **Queue order.** Online customers who arrive on time keep their slot. Walk-ins fill the gaps in order of acceptance, only if the wash will not delay a booked slot.
 
@@ -129,7 +129,7 @@ A walk-in from the counter QR gets a secret tracking link backed by a hashed tra
 
 **Start code.** 4-digit, single use, **encrypted with its own key (`START_CODE_KEY`)**, not hashed. Issued for `ONLINE` bookings and `QR_WALK_IN` walk-ins (`STAFF_WALK_IN` does not need one). Shown **only** to the customer (app or QR tracking link), **never** to owner or staff, and **set to `NULL`** when `WASHING` starts or the booking reaches a final state (`REJECTED`, `CANCELLED`, `NO_SHOW`). Five tries at most (`start_code_attempts` stored in PostgreSQL). Staff may start without it (`start_code_bypassed = true`), with the action recorded in `booking_events`.
 
-**Shop open states.** `OPEN`: allows new online bookings and walk-ins (QR and staff). `BUSY`: blocks new online bookings, allows new QR and staff walk-ins. `CLOSED`: blocks **new** requests only (online bookings, QR walk-ins, and staff walk-ins); staff can still accept or reject existing requests and finish the queue.
+**Shop open states.** `OPEN`: allows new online bookings and walk-ins (QR and staff). `BUSY`: blocks new online bookings, allows new QR and staff walk-ins. `CLOSED`: blocks **new** requests only (online bookings, QR walk-ins, and staff walk-ins); staff can still accept or reject existing requests and finish the queue. If a shop is `SUSPENDED` or back to `PENDING`, new requests and accepting pending requests are blocked, while existing accepted bookings can still be finished or cancelled.
 
 **Shop fee.** Flat fee set by admin per record (no default amount), paid in advance. Testing free period uses `0`-paise `shop_fees` rows only (no global flag). When expired, the shop stays listed in search with online booking turned off; walk-ins still work.
 

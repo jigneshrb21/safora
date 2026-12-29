@@ -46,3 +46,5 @@ safora:
   imagekit-upload-ttl-seconds: ${IMAGEKIT_UPLOAD_TTL_SECONDS:600}
   imagekit-signed-url-ttl-seconds: ${IMAGEKIT_SIGNED_URL_TTL_SECONDS:300}
   imagekit-max-file-bytes: ${IMAGEKIT_MAX_FILE_BYTES:5242880}
+  start-code-key: ${START_CODE_KEY}
+  public-web-base-url: ${PUBLIC_WEB_BASE_URL:https://safora.example}

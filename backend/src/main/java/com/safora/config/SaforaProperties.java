@@ -24,7 +24,9 @@ public record SaforaProperties(
         String imagekitUrlEndpoint,
         long imagekitUploadTtlSeconds,
         long imagekitSignedUrlTtlSeconds,
-        long imagekitMaxFileBytes
+        long imagekitMaxFileBytes,
+        String startCodeKey,
+        String publicWebBaseUrl
 ) {
     public SaforaProperties {
         appEnv = (appEnv == null || appEnv.isBlank()) ? "prod" : appEnv.trim().toLowerCase(Locale.ROOT);
@@ -34,6 +36,8 @@ public record SaforaProperties(
         imagekitPublicKey = imagekitPublicKey == null ? "" : imagekitPublicKey.trim();
         imagekitPrivateKey = imagekitPrivateKey == null ? "" : imagekitPrivateKey.trim();
         imagekitUrlEndpoint = imagekitUrlEndpoint == null ? "" : imagekitUrlEndpoint.trim().replaceAll("/+$", "");
+        publicWebBaseUrl = (publicWebBaseUrl == null || publicWebBaseUrl.isBlank())
+                ? "https://safora.example" : publicWebBaseUrl.trim().replaceAll("/+$", "");
         if (jwtAccessTtlSeconds <= 0) {
             jwtAccessTtlSeconds = 900;
         }
@@ -69,33 +73,30 @@ public record SaforaProperties(
     }
 
     public byte[] decodedJwtSecret() {
-        if (jwtSecret == null || jwtSecret.isBlank()) {
-            throw new IllegalStateException("JWT_SECRET must be set.");
-        }
-        byte[] decoded;
-        try {
-            decoded = Base64.getDecoder().decode(jwtSecret.trim());
-        } catch (IllegalArgumentException ex) {
-            throw new IllegalStateException("JWT_SECRET must be valid Base64.", ex);
-        }
-        if (decoded.length < 32) {
-            throw new IllegalStateException("JWT_SECRET must decode to at least 32 bytes.");
-        }
-        return decoded;
+        return decodeBase64Key(jwtSecret, "JWT_SECRET", 32, true);
     }
 
     public byte[] decodedMfaEncryptionKey() {
-        if (mfaEncryptionKey == null || mfaEncryptionKey.isBlank()) {
-            throw new IllegalStateException("MFA_ENCRYPTION_KEY must be set.");
+        return decodeBase64Key(mfaEncryptionKey, "MFA_ENCRYPTION_KEY", 32, false);
+    }
+
+    public byte[] decodedStartCodeKey() {
+        return decodeBase64Key(startCodeKey, "START_CODE_KEY", 32, false);
+    }
+
+    private static byte[] decodeBase64Key(String raw, String name, int requiredBytes, boolean atLeast) {
+        if (raw == null || raw.isBlank()) {
+            throw new IllegalStateException(name + " must be set.");
         }
         byte[] decoded;
         try {
-            decoded = Base64.getDecoder().decode(mfaEncryptionKey.trim());
+            decoded = Base64.getDecoder().decode(raw.trim());
         } catch (IllegalArgumentException ex) {
-            throw new IllegalStateException("MFA_ENCRYPTION_KEY must be valid Base64.", ex);
+            throw new IllegalStateException(name + " must be valid Base64.", ex);
         }
-        if (decoded.length != 32) {
-            throw new IllegalStateException("MFA_ENCRYPTION_KEY must decode to exactly 32 bytes (AES-256).");
+        if (atLeast ? decoded.length < requiredBytes : decoded.length != requiredBytes) {
+            throw new IllegalStateException(name + " must decode to "
+                    + (atLeast ? "at least " : "exactly ") + requiredBytes + " bytes.");
         }
         return decoded;
     }

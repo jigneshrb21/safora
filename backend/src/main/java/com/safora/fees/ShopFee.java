@@ -45,6 +45,20 @@ public class ShopFee {
     protected ShopFee() {
     }
 
+    public ShopFee(UUID shopId, UUID adminId, int amountPaise, Instant validFrom, Instant validTo,
+                   String reference, String note, Instant now) {
+        this.id = UUID.randomUUID();
+        this.shopId = shopId;
+        this.adminId = adminId;
+        this.amountPaise = amountPaise;
+        this.validFrom = validFrom;
+        this.validTo = validTo;
+        this.reference = reference;
+        this.note = note;
+        this.createdAt = now;
+        this.updatedAt = now;
+    }
+
     public UUID getId() { return id; }
     public UUID getShopId() { return shopId; }
     public UUID getAdminId() { return adminId; }
@@ -53,4 +67,5 @@ public class ShopFee {
     public Instant getValidTo() { return validTo; }
     public String getReference() { return reference; }
     public String getNote() { return note; }
+    public Instant getCreatedAt() { return createdAt; }
 }

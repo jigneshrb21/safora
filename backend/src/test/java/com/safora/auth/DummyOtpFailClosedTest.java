@@ -14,7 +14,7 @@ class DummyOtpFailClosedTest {
     @Test
     void appEnvDefaultsToProdAndBlocksDummyOtp() {
         SaforaProperties props = new SaforaProperties(null, "x", 900, 30, "y", "", true, "",
-                "dummy", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
+                "dummy", 300, 5, 15, "", "", "", 600, 300, 5_242_880L, "", "https://safora.example");
         assertThat(props.appEnv()).isEqualTo("prod");
         assertThatThrownBy(() -> config.otpSender(props, new MockEnvironment()))
                 .isInstanceOf(IllegalStateException.class)
@@ -24,7 +24,7 @@ class DummyOtpFailClosedTest {
     @Test
     void prodProfileBlocksDummyOtpEvenWhenAppEnvIsDev() {
         SaforaProperties props = new SaforaProperties("dev", "x", 900, 30, "y", "", true, "",
-                "dummy", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
+                "dummy", 300, 5, 15, "", "", "", 600, 300, 5_242_880L, "", "https://safora.example");
         MockEnvironment env = new MockEnvironment();
         env.setActiveProfiles("prod");
 
@@ -36,14 +36,14 @@ class DummyOtpFailClosedTest {
     @Test
     void nonProdAllowsDummyOtp() {
         SaforaProperties props = new SaforaProperties("dev", "x", 900, 30, "y", "", true, "",
-                "dummy", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
+                "dummy", 300, 5, 15, "", "", "", 600, 300, 5_242_880L, "", "https://safora.example");
         assertThat(config.otpSender(props, new MockEnvironment())).isInstanceOf(DummyOtpSender.class);
     }
 
     @Test
     void disabledProviderIsAllowedInProd() {
         SaforaProperties props = new SaforaProperties("prod", "x", 900, 30, "y", "", true, "",
-                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
+                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L, "", "https://safora.example");
         assertThat(config.otpSender(props, new MockEnvironment())).isInstanceOf(DisabledOtpSender.class);
     }
 }

@@ -1,5 +1,7 @@
 package com.safora.fees;
 
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,6 +14,10 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface ShopFeeRepository extends JpaRepository<ShopFee, UUID> {
+
+    List<ShopFee> findByShopIdOrderByValidToDescCreatedAtDesc(UUID shopId);
+
+    Page<ShopFee> findByShopIdOrderByValidToDescCreatedAtDesc(UUID shopId, Pageable pageable);
 
     @Query("SELECT DISTINCT f.shopId FROM ShopFee f " +
             "WHERE f.shopId IN :shopIds AND f.validFrom <= :now AND f.validTo > :now")

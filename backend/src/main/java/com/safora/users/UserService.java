@@ -3,7 +3,15 @@ package com.safora.users;
 import com.safora.auth.CryptoUtils;
 import com.safora.auth.RefreshTokenService;
 import com.safora.auth.UserMfaRepository;
+import com.safora.bookings.Booking;
+import com.safora.bookings.BookingEvent;
+import com.safora.bookings.BookingEventRepository;
+import com.safora.bookings.BookingEventType;
+import com.safora.bookings.BookingExpiryService;
+import com.safora.bookings.BookingRepository;
+import com.safora.bookings.BookingStatus;
 import com.safora.common.ApiException;
+import com.safora.shops.ShopRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -20,17 +28,29 @@ public class UserService {
     private final UserRepository userRepository;
     private final RefreshTokenService refreshTokenService;
     private final UserMfaRepository userMfaRepository;
+    private final BookingRepository bookingRepository;
+    private final BookingEventRepository bookingEventRepository;
+    private final BookingExpiryService bookingExpiryService;
+    private final ShopRepository shopRepository;
     private final PasswordEncoder passwordEncoder;
     private final JdbcTemplate jdbcTemplate;
 
     public UserService(UserRepository userRepository,
                        RefreshTokenService refreshTokenService,
                        UserMfaRepository userMfaRepository,
+                       BookingRepository bookingRepository,
+                       BookingEventRepository bookingEventRepository,
+                       BookingExpiryService bookingExpiryService,
+                       ShopRepository shopRepository,
                        PasswordEncoder passwordEncoder,
                        JdbcTemplate jdbcTemplate) {
         this.userRepository = userRepository;
         this.refreshTokenService = refreshTokenService;
         this.userMfaRepository = userMfaRepository;
+        this.bookingRepository = bookingRepository;
+        this.bookingEventRepository = bookingEventRepository;
+        this.bookingExpiryService = bookingExpiryService;
+        this.shopRepository = shopRepository;
         this.passwordEncoder = passwordEncoder;
         this.jdbcTemplate = jdbcTemplate;
     }
@@ -71,6 +91,34 @@ public class UserService {
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication is required."));
 
         Instant now = Instant.now();
+        // Lock shops for this customer's active bookings in ascending UUID order to avoid races with start/accept.
+        List<UUID> activeShopIds = jdbcTemplate.queryForList(
+                "SELECT DISTINCT shop_id FROM bookings " +
+                        "WHERE customer_id = ? AND status IN ('REQUESTED', 'ACCEPTED', 'WAITING', 'WASHING') " +
+                        "ORDER BY shop_id ASC",
+                UUID.class, userId);
+        for (UUID shopId : activeShopIds) {
+            if (shopRepository.findByIdForUpdate(shopId).isPresent()) {
+                bookingExpiryService.expireOverdueForShop(shopId, now);
+            }
+        }
+
+        if (bookingRepository.existsWashingByCustomer(userId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "CONFLICT",
+                    "Cannot delete account while a booking is currently washing.");
+        }
+
+        List<Booking> cancellable = bookingRepository.findCancellableByCustomer(userId);
+        for (Booking booking : cancellable) {
+            String from = booking.getStatus().name();
+            booking.cancel(userId, "Account deleted.", now);
+            bookingRepository.save(booking);
+            bookingEventRepository.save(new BookingEvent(
+                    booking.getId(), from, BookingStatus.CANCELLED.name(),
+                    BookingEventType.STATUS_CHANGE, userId, "Cancelled due to account deletion.", null, now
+            ));
+        }
+
         refreshTokenService.revokeAllForUser(userId, now);
         userMfaRepository.deleteByUserId(userId);
         jdbcTemplate.update("DELETE FROM device_tokens WHERE user_id = ?", userId);
