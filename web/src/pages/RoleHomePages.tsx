@@ -1,7 +1,8 @@
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { WaveHeader } from '../components/WaveHeader';
-import { Button, Card, StatusBadge } from '../components/ui';
+import { Alert, Button, Card, StatusBadge } from '../components/ui';
 
 function RoleShell({
   badge,
@@ -18,6 +19,21 @@ function RoleShell({
 }) {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState<string | null>(null);
+
+  async function handleLogout() {
+    setLogoutError(null);
+    setSigningOut(true);
+    try {
+      await logout();
+      navigate('/', { replace: true });
+    } catch {
+      setLogoutError('Could not sign out. Please try again.');
+    } finally {
+      setSigningOut(false);
+    }
+  }
 
   return (
     <div className="min-h-svh bg-[var(--bg)]">
@@ -35,20 +51,19 @@ function RoleShell({
             >
               Change password
             </Link>
-            <Button
-              variant="secondary"
-              onClick={async () => {
-                await logout();
-                navigate('/', { replace: true });
-              }}
-            >
-              Sign out
+            <Button variant="secondary" isLoading={signingOut} onClick={() => void handleLogout()}>
+              {signingOut ? 'Signing out…' : 'Sign out'}
             </Button>
           </div>
         </div>
       </WaveHeader>
 
       <main className="relative z-10 mx-auto -mt-12 grid max-w-[1040px] gap-5 px-5 pb-16 md:grid-cols-2">
+        {logoutError && (
+          <div className="md:col-span-2">
+            <Alert tone="error">{logoutError}</Alert>
+          </div>
+        )}
         <Card animated className="space-y-3">
           <h2 className="text-lg font-bold text-[var(--ink)]">Account summary</h2>
           <dl className="space-y-2 text-sm">

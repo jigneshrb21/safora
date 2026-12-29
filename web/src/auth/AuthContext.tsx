@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { apiRequest, ApiError } from '../lib/apiClient';
+import { apiRequest, ApiError, isSignedOutError } from '../lib/apiClient';
 import {
   isMfaChallenge,
   type AuthResponse,
@@ -17,6 +17,7 @@ export const ME_QUERY_KEY = ['auth', 'me'] as const;
 interface AuthContextValue {
   user: UserProfile | null;
   isLoading: boolean;
+  sessionError: ApiError | null;
   isWakingError: boolean;
   mfaChallengeToken: string | null;
   clearMfaChallenge: () => void;
@@ -43,7 +44,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         return await apiRequest<UserProfile>('/users/me');
       } catch (err) {
-        if (err instanceof ApiError && err.status === 401) {
+        if (isSignedOutError(err)) {
           return null;
         }
         throw err;
@@ -136,24 +137,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         body: {},
         skipAuthRefresh: true,
       });
-    } catch {
-      // Clear local session state even if network/server fails during sign-out.
-    } finally {
-      setMfaChallengeToken(null);
-      queryClient.setQueryData(ME_QUERY_KEY, null);
-      queryClient.clear();
+    } catch (err) {
+      // Only treat 401 or ACCOUNT_SUSPENDED as already signed out; keep session on network/403 CSRF/429/5xx.
+      if (!isSignedOutError(err)) {
+        throw err;
+      }
     }
+    setMfaChallengeToken(null);
+    queryClient.setQueryData(ME_QUERY_KEY, null);
+    queryClient.clear();
   }, [queryClient]);
 
   const clearMfaChallenge = useCallback(() => {
     setMfaChallengeToken(null);
   }, []);
 
+  const sessionError = meQuery.error instanceof ApiError ? meQuery.error : null;
+
   const value = useMemo<AuthContextValue>(
     () => ({
       user: meQuery.data ?? null,
       isLoading: meQuery.isLoading,
-      isWakingError: meQuery.error instanceof ApiError && meQuery.error.isWakingUp,
+      sessionError,
+      isWakingError: sessionError?.isWakingUp ?? false,
       mfaChallengeToken,
       clearMfaChallenge,
       retrySession,
@@ -166,7 +172,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [
       meQuery.data,
       meQuery.isLoading,
-      meQuery.error,
+      sessionError,
       mfaChallengeToken,
       clearMfaChallenge,
       retrySession,

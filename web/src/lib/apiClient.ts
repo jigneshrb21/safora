@@ -5,6 +5,7 @@ const API_BASE = '/api/v1';
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const CSRF_COOKIE_NAME = 'XSRF-TOKEN';
 const CSRF_HEADER_NAME = 'X-XSRF-TOKEN';
+const REFRESH_LOCK_NAME = 'safora-refresh';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -27,6 +28,21 @@ export class ApiError extends Error {
       this.status === 504
     );
   }
+}
+
+export function isSignedOutError(err: unknown): boolean {
+  return (
+    err instanceof ApiError &&
+    (err.status === 401 || (err.status === 403 && err.code === 'ACCOUNT_SUSPENDED'))
+  );
+}
+
+function wakingUpError(): ApiError {
+  return new ApiError(503, {
+    code: 'SERVER_WAKING_UP',
+    message: 'Our server is waking up. Please wait a moment and try again.',
+    fields: {},
+  });
 }
 
 function readCookie(name: string): string | null {
@@ -62,11 +78,7 @@ async function parseError(response: Response): Promise<ApiError> {
     });
   } catch {
     if (response.status === 502 || response.status === 503 || response.status === 504) {
-      return new ApiError(response.status, {
-        code: 'SERVER_WAKING_UP',
-        message: 'Our server is waking up. Please wait a moment and try again.',
-        fields: {},
-      });
+      return wakingUpError();
     }
     return new ApiError(response.status, {
       code: 'REQUEST_FAILED',
@@ -76,62 +88,10 @@ async function parseError(response: Response): Promise<ApiError> {
   }
 }
 
-let pendingCsrfFetch: Promise<string | null> | null = null;
-
-async function ensureCsrfToken(): Promise<string | null> {
-  const existing = readCookie(CSRF_COOKIE_NAME);
-  if (existing) {
-    return existing;
-  }
-  if (!pendingCsrfFetch) {
-    pendingCsrfFetch = (async () => {
-      try {
-        const res = await fetch(`${API_BASE}/auth/csrf`, {
-          method: 'GET',
-          credentials: 'include',
-        });
-        if (!res.ok) {
-          return readCookie(CSRF_COOKIE_NAME);
-        }
-        const data = (await res.json()) as { csrfToken?: string };
-        return data.csrfToken ?? readCookie(CSRF_COOKIE_NAME);
-      } catch {
-        return readCookie(CSRF_COOKIE_NAME);
-      } finally {
-        pendingCsrfFetch = null;
-      }
-    })();
-  }
-  return pendingCsrfFetch;
-}
-
-let pendingRefresh: Promise<boolean> | null = null;
-
-async function tryRefreshSession(): Promise<boolean> {
-  if (!pendingRefresh) {
-    pendingRefresh = (async () => {
-      try {
-        const csrfToken = await ensureCsrfToken();
-        const headers = new Headers({ 'Content-Type': 'application/json' });
-        if (csrfToken) {
-          headers.set(CSRF_HEADER_NAME, csrfToken);
-        }
-        const res = await fetch(`${API_BASE}/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers,
-          body: '{}',
-        });
-        return res.ok;
-      } catch {
-        return false;
-      } finally {
-        pendingRefresh = null;
-      }
-    })();
-  }
-  return pendingRefresh;
-}
+type RefreshOutcome =
+  | { ok: true }
+  | { ok: false; signedOut: true; error: ApiError }
+  | { ok: false; signedOut: false; error: ApiError };
 
 export interface RequestOptions {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -140,83 +100,218 @@ export interface RequestOptions {
   signal?: AbortSignal;
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const method = (options.method ?? 'GET').toUpperCase();
-  const stopWakeTimer = trackRequestWakeUp();
+interface LockManagerLike {
+  request<T>(name: string, callback: () => Promise<T>): Promise<T>;
+}
 
-  try {
-    const execute = async (): Promise<Response> => {
-      const headers = new Headers();
-      if (options.body !== undefined) {
-        headers.set('Content-Type', 'application/json');
-      }
-      if (!SAFE_METHODS.has(method)) {
-        const csrfToken = await ensureCsrfToken();
-        if (csrfToken) {
-          headers.set(CSRF_HEADER_NAME, csrfToken);
+function getNavigatorLocks(): LockManagerLike | null {
+  if (typeof navigator === 'undefined') {
+    return null;
+  }
+  const locks = (navigator as Navigator & { locks?: LockManagerLike }).locks;
+  return locks && typeof locks.request === 'function' ? locks : null;
+}
+
+export interface ApiClient {
+  request<T>(path: string, options?: RequestOptions): Promise<T>;
+  reset(): void;
+}
+
+export function createApiClient(customFetch?: typeof fetch): ApiClient {
+  const fetchFn: typeof fetch = customFetch ?? ((input, init) => globalThis.fetch(input, init));
+
+  let pendingCsrfFetch: Promise<string | null> | null = null;
+  let pendingRefresh: Promise<RefreshOutcome> | null = null;
+
+  async function ensureCsrfToken(): Promise<string | null> {
+    const existing = readCookie(CSRF_COOKIE_NAME);
+    if (existing) {
+      return existing;
+    }
+    if (!pendingCsrfFetch) {
+      pendingCsrfFetch = (async () => {
+        try {
+          const res = await fetchFn(`${API_BASE}/auth/csrf`, {
+            method: 'GET',
+            credentials: 'include',
+          });
+          if (!res.ok) {
+            return readCookie(CSRF_COOKIE_NAME);
+          }
+          const data = (await res.json()) as { csrfToken?: string };
+          return data.csrfToken ?? readCookie(CSRF_COOKIE_NAME);
+        } catch {
+          return readCookie(CSRF_COOKIE_NAME);
+        } finally {
+          pendingCsrfFetch = null;
         }
+      })();
+    }
+    return pendingCsrfFetch;
+  }
+
+  async function runRefreshInsideLock(): Promise<RefreshOutcome> {
+    // Inside the cross-tab lock, check /users/me first so we don't reuse a refresh token another tab already rotated.
+    let meRes: Response;
+    try {
+      meRes = await fetchFn(`${API_BASE}/users/me`, {
+        method: 'GET',
+        credentials: 'include',
+      });
+    } catch {
+      const err = wakingUpError();
+      markServerWakingError(true);
+      return { ok: false, signedOut: false, error: err };
+    }
+
+    if (meRes.ok) {
+      return { ok: true };
+    }
+
+    if (meRes.status !== 401) {
+      const err = await parseError(meRes);
+      if (err.isWakingUp) {
+        markServerWakingError(true);
       }
-      return fetch(`${API_BASE}${path}`, {
-        method,
+      return { ok: false, signedOut: isSignedOutError(err), error: err };
+    }
+
+    // Still unauthenticated inside the lock — perform the actual refresh.
+    const csrfToken = await ensureCsrfToken();
+    const headers = new Headers({ 'Content-Type': 'application/json' });
+    if (csrfToken) {
+      headers.set(CSRF_HEADER_NAME, csrfToken);
+    }
+
+    let refreshRes: Response;
+    try {
+      refreshRes = await fetchFn(`${API_BASE}/auth/refresh`, {
+        method: 'POST',
         credentials: 'include',
         headers,
-        body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
-        signal: options.signal,
+        body: '{}',
       });
-    };
+    } catch {
+      const err = wakingUpError();
+      markServerWakingError(true);
+      return { ok: false, signedOut: false, error: err };
+    }
 
-    let response: Response;
+    if (refreshRes.ok) {
+      return { ok: true };
+    }
+
+    const err = await parseError(refreshRes);
+    if (err.isWakingUp) {
+      markServerWakingError(true);
+    }
+    return { ok: false, signedOut: isSignedOutError(err), error: err };
+  }
+
+  async function tryRefreshSession(): Promise<RefreshOutcome> {
+    if (!pendingRefresh) {
+      const locks = getNavigatorLocks();
+      pendingRefresh = (
+        locks ? locks.request(REFRESH_LOCK_NAME, runRefreshInsideLock) : runRefreshInsideLock()
+      ).finally(() => {
+        pendingRefresh = null;
+      });
+    }
+    return pendingRefresh;
+  }
+
+  async function performFetch(execute: () => Promise<Response>): Promise<Response> {
     try {
-      response = await execute();
+      return await execute();
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') {
         throw err;
       }
       markServerWakingError(true);
-      throw new ApiError(503, {
-        code: 'SERVER_WAKING_UP',
-        message: 'Our server is waking up. Please wait a moment and try again.',
-        fields: {},
-      });
+      throw wakingUpError();
     }
-
-    if (
-      response.status === 401 &&
-      !options.skipAuthRefresh &&
-      !path.startsWith('/auth/login') &&
-      !path.startsWith('/auth/register') &&
-      !path.startsWith('/auth/admin/verify-totp') &&
-      !path.startsWith('/auth/refresh')
-    ) {
-      const refreshed = await tryRefreshSession();
-      if (refreshed) {
-        response = await execute();
-      }
-    }
-
-    if (response.status === 502 || response.status === 503 || response.status === 504) {
-      const apiErr = await parseError(response);
-      markServerWakingError(apiErr.isWakingUp);
-      throw apiErr;
-    }
-
-    markServerWakingError(false);
-
-    if (!response.ok) {
-      throw await parseError(response);
-    }
-
-    if (response.status === 204) {
-      return undefined as T;
-    }
-
-    return (await response.json()) as T;
-  } finally {
-    stopWakeTimer();
   }
+
+  async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
+    const method = (options.method ?? 'GET').toUpperCase();
+    const stopWakeTimer = trackRequestWakeUp();
+
+    try {
+      const execute = async (): Promise<Response> => {
+        const headers = new Headers();
+        if (options.body !== undefined) {
+          headers.set('Content-Type', 'application/json');
+        }
+        if (!SAFE_METHODS.has(method)) {
+          const csrfToken = await ensureCsrfToken();
+          if (csrfToken) {
+            headers.set(CSRF_HEADER_NAME, csrfToken);
+          }
+        }
+        return fetchFn(`${API_BASE}${path}`, {
+          method,
+          credentials: 'include',
+          headers,
+          body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+          signal: options.signal,
+        });
+      };
+
+      let response = await performFetch(execute);
+
+      if (
+        response.status === 401 &&
+        !options.skipAuthRefresh &&
+        !path.startsWith('/auth/login') &&
+        !path.startsWith('/auth/register') &&
+        !path.startsWith('/auth/admin/verify-totp') &&
+        !path.startsWith('/auth/refresh')
+      ) {
+        const refreshOutcome = await tryRefreshSession();
+        if (refreshOutcome.ok) {
+          response = await performFetch(execute);
+        } else {
+          throw refreshOutcome.error;
+        }
+      }
+
+      if (response.status === 502 || response.status === 503 || response.status === 504) {
+        const apiErr = await parseError(response);
+        markServerWakingError(apiErr.isWakingUp);
+        throw apiErr;
+      }
+
+      markServerWakingError(false);
+
+      if (!response.ok) {
+        throw await parseError(response);
+      }
+
+      if (response.status === 204) {
+        return undefined as T;
+      }
+
+      return (await response.json()) as T;
+    } finally {
+      stopWakeTimer();
+    }
+  }
+
+  return {
+    request,
+    reset() {
+      pendingCsrfFetch = null;
+      pendingRefresh = null;
+    },
+  };
+}
+
+const defaultClient = createApiClient();
+
+export function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return defaultClient.request<T>(path, options);
 }
 
 export function resetApiClientForTests(): void {
-  pendingCsrfFetch = null;
-  pendingRefresh = null;
+  defaultClient.reset();
 }

@@ -14,6 +14,7 @@ export function ChangePasswordPage() {
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
@@ -111,12 +112,21 @@ export function ChangePasswordPage() {
             <Button
               variant="secondary"
               className="w-full"
+              isLoading={signingOut}
               onClick={async () => {
-                await logout();
-                navigate('/login', { replace: true });
+                setErrorMessage(null);
+                setSigningOut(true);
+                try {
+                  await logout();
+                  navigate('/login', { replace: true });
+                } catch {
+                  setErrorMessage('Could not sign out. Please try again.');
+                } finally {
+                  setSigningOut(false);
+                }
               }}
             >
-              Sign out
+              {signingOut ? 'Signing out…' : 'Sign out'}
             </Button>
           </div>
         </Card>

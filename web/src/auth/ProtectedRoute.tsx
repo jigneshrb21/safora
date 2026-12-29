@@ -14,7 +14,7 @@ export function ProtectedRoute({
   allowedRoles,
   allowMustChangePassword = false,
 }: ProtectedRouteProps) {
-  const { user, isLoading, isWakingError, retrySession } = useAuth();
+  const { user, isLoading, sessionError, retrySession } = useAuth();
   const location = useLocation();
 
   if (isLoading) {
@@ -28,12 +28,18 @@ export function ProtectedRoute({
     );
   }
 
-  if (isWakingError && !user) {
+  if (sessionError && !user) {
+    const isWaking = sessionError.isWakingUp;
     return (
       <div className="mx-auto flex min-h-[60svh] max-w-md items-center justify-center px-5">
         <Card className="w-full space-y-4">
-          <Alert tone="warning" title="Server is waking up">
-            Our server is waking up after being idle. Wait a moment and try again.
+          <Alert
+            tone={isWaking ? 'warning' : 'error'}
+            title={isWaking ? 'Server is waking up' : 'Could not verify session'}
+          >
+            {isWaking
+              ? 'Our server is waking up after being idle. Wait a moment and try again.'
+              : sessionError.message || 'Please check your connection and try again.'}
           </Alert>
           <Button className="w-full" onClick={() => void retrySession()}>
             Try again

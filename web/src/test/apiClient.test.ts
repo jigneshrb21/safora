@@ -55,7 +55,7 @@ describe('apiClient', () => {
       const url = String(input);
       if (url === '/api/v1/users/me') {
         meCalls += 1;
-        if (meCalls === 1) {
+        if (refreshCalls === 0) {
           return new Response(JSON.stringify({ code: 'UNAUTHENTICATED', message: 'Expired', fields: {} }), {
             status: 401,
           });
@@ -72,7 +72,7 @@ describe('apiClient', () => {
     const user = await apiRequest<{ id: string; name: string }>('/users/me');
     expect(user).toEqual({ id: 'u1', name: 'Asha' });
     expect(refreshCalls).toBe(1);
-    expect(meCalls).toBe(2);
+    expect(meCalls).toBe(3);
   });
 
   it('marks server waking up on slow requests and 503 responses', async () => {
