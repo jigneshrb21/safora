@@ -115,12 +115,16 @@ public class HttpImageKitMediaStorage implements MediaStorage {
 
     @Override
     public SignedUrl createSignedUrl(String filePath, long expiresInSeconds) {
+        return createSignedUrlAtExpiry(filePath, expiresInSeconds, Instant.now().getEpochSecond() + expiresInSeconds);
+    }
+
+    SignedUrl createSignedUrlAtExpiry(String filePath, long expiresInSeconds, long expiryEpoch) {
         requireConfigured();
-        String normalizedPath = filePath.startsWith("/") ? filePath : "/" + filePath;
-        long expiryEpoch = Instant.now().getEpochSecond() + expiresInSeconds;
-        String stringToSign = normalizedPath + "?ik-t=" + expiryEpoch;
+        String endpoint = properties.imagekitUrlEndpoint().replaceAll("/+$", "");
+        String relativePath = filePath == null ? "" : filePath.replaceFirst("^/+", "");
+        String stringToSign = relativePath + expiryEpoch;
         String signature = hmacHex("HmacSHA1", stringToSign, properties.imagekitPrivateKey());
-        String url = properties.imagekitUrlEndpoint() + normalizedPath + "?ik-t=" + expiryEpoch + "&ik-s=" + signature;
+        String url = endpoint + "/" + relativePath + "?ik-t=" + expiryEpoch + "&ik-s=" + signature;
         return new SignedUrl(url, expiresInSeconds);
     }
 

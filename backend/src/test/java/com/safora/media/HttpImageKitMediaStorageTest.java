@@ -6,8 +6,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
 import java.util.Base64;
+import java.util.HexFormat;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -65,5 +68,28 @@ class HttpImageKitMediaStorageTest {
         MediaStorage.SignedUrl signed = storage.createSignedUrl("/shops/abc/documents/doc.pdf", 300);
         assertThat(signed.url()).contains("ik-t=").contains("ik-s=").doesNotContain(privateKey);
         assertThat(signed.expiresInSeconds()).isEqualTo(300);
+    }
+
+    @Test
+    void signedUrlSignsPathWithoutLeadingSlashFollowedByExpiryForAnyEndpointSlash() throws Exception {
+        String privateKey = "fixed_test_key_" + "value";
+        String path = "/shops/abc/documents/doc.pdf";
+        long expiryEpoch = 1767000000L;
+
+        String expectedInput = "shops/abc/documents/doc.pdf1767000000";
+        Mac mac = Mac.getInstance("HmacSHA1");
+        mac.init(new SecretKeySpec(privateKey.getBytes(StandardCharsets.UTF_8), "HmacSHA1"));
+        String expectedSig = HexFormat.of().formatHex(mac.doFinal(expectedInput.getBytes(StandardCharsets.UTF_8)));
+        String expectedUrl = "https://ik.imagekit.io/demo/shops/abc/documents/doc.pdf?ik-t=1767000000&ik-s=" + expectedSig;
+
+        SaforaProperties withoutSlash = new SaforaProperties("test", "x", 900, 30, "y", "", true, "",
+                "disabled", 300, 5, 15, "pub", privateKey, "https://ik.imagekit.io/demo", 600, 300, 5_242_880L);
+        SaforaProperties withSlash = new SaforaProperties("test", "x", 900, 30, "y", "", true, "",
+                "disabled", 300, 5, 15, "pub", privateKey, "https://ik.imagekit.io/demo/", 600, 300, 5_242_880L);
+
+        assertThat(new HttpImageKitMediaStorage(withoutSlash, new ObjectMapper())
+                .createSignedUrlAtExpiry(path, 300, expiryEpoch).url()).isEqualTo(expectedUrl);
+        assertThat(new HttpImageKitMediaStorage(withSlash, new ObjectMapper())
+                .createSignedUrlAtExpiry(path, 300, expiryEpoch).url()).isEqualTo(expectedUrl);
     }
 }
