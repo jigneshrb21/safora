@@ -2,7 +2,7 @@
 
 Private monorepo for Safora — a car and bike wash discovery, booking, and live-queue platform.
 
-**Active phase:** Phase 3 — Login and roles (`backend/`).
+**Active phase:** Phase 4 — Shops and admin approval (`backend/`).
 
 ## Monorepo Layout
 - `backend/` — Java 21, Spring Boot 4.2.1, Spring Security, JPA, Flyway (PostgreSQL on Neon, Docker on Render — Singapore, free).

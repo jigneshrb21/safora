@@ -31,7 +31,7 @@ PostgreSQL (Neon) schema managed with Flyway migrations. Aligned with [blueprint
 | `booking_events.event_type` | `CREATED`, `STATUS_CHANGE`, `AUTO_REJECTED`, `START_CODE_BYPASSED`, `VEHICLE_CORRECTED` |
 | `approvals.decision` | `APPROVED`, `REJECTED`, `SUSPENDED`, `REINSTATED` |
 | `device_tokens.platform` | `ANDROID`, `IOS`, `WEB` |
-| `audit_log.action` | `STAFF_CREATED`, `STAFF_PASSWORD_RESET`, `STAFF_DEACTIVATED`, `STAFF_REACTIVATED`, `ADMIN_CREATED`, `ADMIN_MFA_SETUP`, `ADMIN_MFA_RESET` |
+| `audit_log.action` | `STAFF_CREATED`, `STAFF_PASSWORD_RESET`, `STAFF_DEACTIVATED`, `STAFF_REACTIVATED`, `ADMIN_CREATED`, `ADMIN_MFA_SETUP`, `ADMIN_MFA_RESET`, `ADMIN_PASSWORD_RESET`, `SHOP_REAPPROVAL_REQUIRED` |
 
 ---
 
@@ -273,17 +273,18 @@ Weekly opening schedule per shop (IST local wall-clock times).
 ---
 
 ### 8. `shop_photos`
-Public shop images uploaded via signed Cloudinary uploads.
+Public shop images uploaded via ImageKit V2 JWT-signed uploads.
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | Primary key |
 | `shop_id` | `UUID` | NO | — | FK → `shops(id)` |
-| `kind` | `TEXT` | NO | — | `FRONT` (required for submission), `GALLERY` |
-| `cloudinary_public_id` | `TEXT` | NO | — | Used for deletion/transformations |
-| `url` | `TEXT` | NO | — | Public HTTPS Cloudinary delivery URL |
-| `mime_type` | `TEXT` | YES | — | e.g., `image/jpeg`, `image/webp`, `image/png` |
-| `size_bytes` | `INTEGER` | YES | — | File size validated server-side |
+| `kind` | `TEXT` | NO | — | `FRONT` (required for submission; replaceable, not deletable when `APPROVED`), `GALLERY` |
+| `imagekit_file_id` | `TEXT` | NO | — | ImageKit file ID used for server-side verification and deletion |
+| `file_path` | `TEXT` | NO | — | Relative ImageKit path strictly under `/shops/{shop_id}/photos/` |
+| `url` | `TEXT` | NO | — | Public HTTPS ImageKit delivery URL |
+| `mime_type` | `TEXT` | YES | — | `image/jpeg`, `image/png`, `image/webp` |
+| `size_bytes` | `INTEGER` | YES | — | File size validated server-side (`<= 5 MB`) |
 | `sort_order` | `INTEGER` | NO | `0` | Display ordering |
 | `created_at` | `TIMESTAMPTZ` | NO | `now()` | UTC |
 | `updated_at` | `TIMESTAMPTZ` | NO | `now()` | UTC |
@@ -291,7 +292,7 @@ Public shop images uploaded via signed Cloudinary uploads.
 - **Constraints:**
   - `PK (id)`
   - `FK (shop_id) REFERENCES shops(id) ON DELETE CASCADE`
-  - `UNIQUE (cloudinary_public_id)`
+  - `UNIQUE (imagekit_file_id)`
   - `CHECK (kind IN ('FRONT', 'GALLERY'))`
   - `CHECK (size_bytes IS NULL OR size_bytes > 0)`
 - **Indexes:**
@@ -301,23 +302,24 @@ Public shop images uploaded via signed Cloudinary uploads.
 ---
 
 ### 9. `shop_documents`
-Private verification documents stored in authenticated Cloudinary storage. Visible **only to admins** via short-lived signed links. **Never store Aadhaar numbers.**
+Private verification documents stored as private ImageKit files (`isPrivateFile = true`). Visible **only to admins and the owning shop** via short-lived signed links. **Never store Aadhaar numbers.**
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | Primary key |
 | `shop_id` | `UUID` | NO | — | FK → `shops(id)` |
-| `kind` | `TEXT` | NO | — | `ADDRESS_PROOF` (required), `OWNER_ID` (optional), `GST_PROOF` (optional) |
-| `cloudinary_public_id` | `TEXT` | NO | — | Private/authenticated asset ID used to sign short-lived URLs |
-| `mime_type` | `TEXT` | YES | — | e.g., `application/pdf`, `image/jpeg`, `image/png` |
-| `size_bytes` | `INTEGER` | YES | — | File size validated server-side |
+| `kind` | `TEXT` | NO | — | `ADDRESS_PROOF` (required; replaceable, not deletable when `APPROVED`; replacing sets `APPROVED` → `PENDING`), `OWNER_ID` (optional), `GST_PROOF` (optional) |
+| `imagekit_file_id` | `TEXT` | NO | — | Private ImageKit file ID used for server-side verification and deletion |
+| `file_path` | `TEXT` | NO | — | Relative ImageKit path strictly under `/shops/{shop_id}/documents/` |
+| `mime_type` | `TEXT` | YES | — | `application/pdf`, `image/jpeg`, `image/png` |
+| `size_bytes` | `INTEGER` | YES | — | File size validated server-side (`<= 5 MB`) |
 | `created_at` | `TIMESTAMPTZ` | NO | `now()` | UTC |
 | `updated_at` | `TIMESTAMPTZ` | NO | `now()` | UTC |
 
 - **Constraints:**
   - `PK (id)`
   - `FK (shop_id) REFERENCES shops(id) ON DELETE CASCADE`
-  - `UNIQUE (cloudinary_public_id)`
+  - `UNIQUE (imagekit_file_id)`
   - `CHECK (kind IN ('ADDRESS_PROOF', 'OWNER_ID', 'GST_PROOF'))`
   - `CHECK (size_bytes IS NULL OR size_bytes > 0)`
 - **Indexes:**
@@ -600,7 +602,7 @@ Immutable security audit trail for staff account changes, admin creation, and ad
 |---|---|---|---|---|
 | `id` | `UUID` | NO | `gen_random_uuid()` | Primary key |
 | `actor_id` | `UUID` | YES | — | FK → `users(id)` (`NULL` for server CLI/system actions) |
-| `action` | `TEXT` | NO | — | `STAFF_CREATED`, `STAFF_PASSWORD_RESET`, `STAFF_DEACTIVATED`, `STAFF_REACTIVATED`, `ADMIN_CREATED`, `ADMIN_MFA_SETUP`, `ADMIN_MFA_RESET` |
+| `action` | `TEXT` | NO | — | `STAFF_CREATED`, `STAFF_PASSWORD_RESET`, `STAFF_DEACTIVATED`, `STAFF_REACTIVATED`, `ADMIN_CREATED`, `ADMIN_MFA_SETUP`, `ADMIN_MFA_RESET`, `ADMIN_PASSWORD_RESET`, `SHOP_REAPPROVAL_REQUIRED` |
 | `target_user_id` | `UUID` | YES | — | FK → `users(id)` |
 | `shop_id` | `UUID` | YES | — | FK → `shops(id)` (nullable until Phase 4 shop wiring) |
 | `metadata` | `JSONB` | YES | — | Non-secret structured context |
@@ -612,7 +614,7 @@ Immutable security audit trail for staff account changes, admin creation, and ad
   - `FK (actor_id) REFERENCES users(id) ON DELETE SET NULL`
   - `FK (target_user_id) REFERENCES users(id) ON DELETE SET NULL`
   - `FK (shop_id) REFERENCES shops(id) ON DELETE SET NULL`
-  - `CHECK (action IN ('STAFF_CREATED', 'STAFF_PASSWORD_RESET', 'STAFF_DEACTIVATED', 'STAFF_REACTIVATED', 'ADMIN_CREATED', 'ADMIN_MFA_SETUP', 'ADMIN_MFA_RESET'))`
+  - `CHECK (action IN ('STAFF_CREATED', 'STAFF_PASSWORD_RESET', 'STAFF_DEACTIVATED', 'STAFF_REACTIVATED', 'ADMIN_CREATED', 'ADMIN_MFA_SETUP', 'ADMIN_MFA_RESET', 'ADMIN_PASSWORD_RESET', 'SHOP_REAPPROVAL_REQUIRED'))`
   - No `updated_at` column.
 - **Indexes:**
   - `idx_audit_log_target_user`: `(target_user_id, created_at DESC)`
@@ -651,3 +653,4 @@ Inside one transaction:
 - `V3__vehicles_and_bookings.sql` (`vehicles`, `shop_daily_counters`, `bookings`, `booking_events`)
 - `V4__audit_log.sql` (`audit_log`)
 - `V5__totp_replay_protection.sql` (`user_mfa.last_used_step`)
+- `V6__imagekit_and_admin_reset_audit.sql` (rename `cloudinary_public_id` → `imagekit_file_id`, add `file_path`, extend `audit_log.action`)

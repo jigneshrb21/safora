@@ -14,8 +14,8 @@ Customer app (Expo)   Partner app (Expo)   Web app (React)
            \                 |         + HttpOnly cookie)
                  Spring Boot API (Docker)
            /                 |                 \
-  Neon PostgreSQL       Cloudinary       Expo push
-                  (signed uploads;
+  Neon PostgreSQL       ImageKit         Expo push
+                  (V2 JWT uploads;
                    private docs)
 ```
 Backend modules: auth, users, shops, services, vehicles, bookings, queue, admin, fees, media, notifications. Only the backend decides price, capacity, queue order and permissions. Queue screens refresh every 10 to 15 seconds. OTP delivery sits behind a provider interface, with a dummy OTP allowed only in non-production environments. Rate limiting uses an in-memory store for a single instance; login lockouts and start-code attempts are persisted in PostgreSQL.
@@ -51,8 +51,8 @@ All mutable tables have `id` (UUID), `created_at` and `updated_at`. Append-only 
 | shops | owner_id, name, phone, address, city, pin_code, latitude, longitude, bays, shop_type, status, open_state, gstin | status: PENDING, APPROVED, REJECTED, SUSPENDED; open_state: OPEN, BUSY, CLOSED; shop_type: BIKE, CAR, BOTH; bays at least 1 |
 | shop_staff | shop_id, user_id, active | one row per shop and user; at most one active shop per staff user |
 | shop_hours | shop_id, weekday, opens_at, closes_at, closed | one row per weekday (1=Mon to 7=Sun) |
-| shop_photos | shop_id, kind, cloudinary_public_id, url, sort_order | public shop photos; kind includes FRONT (required), GALLERY |
-| shop_documents | shop_id, kind, cloudinary_public_id, mime_type, size_bytes | private files; ADDRESS_PROOF required; OWNER_ID and GST_PROOF optional; never store Aadhaar numbers; short-lived signed URLs for admin only |
+| shop_photos | shop_id, kind, imagekit_file_id, file_path, url, sort_order | public shop photos; kind includes FRONT (required), GALLERY |
+| shop_documents | shop_id, kind, imagekit_file_id, file_path, mime_type, size_bytes | private files; ADDRESS_PROOF required; OWNER_ID and GST_PROOF optional; never store Aadhaar numbers; short-lived signed URLs for admin and owning shop only |
 | services | shop_id, name, type, description, active | type: BIKE_WASH, CAR_NORMAL, CAR_PREMIUM, CUSTOM |
 | service_prices | service_id, vehicle_type, price_paise, duration_min | vehicle: BIKE, HATCHBACK, SEDAN, SUV; unique per service and vehicle; type restrictions enforced |
 | vehicles | customer_id, vehicle_type, number | number stored in capitals |
@@ -102,7 +102,7 @@ A walk-in from the counter QR gets a secret tracking link backed by a hashed tra
 | Admin | Shops and fees | Suspend, reinstate, record fees (custom amount per record; `0`-paise rows for testing free period, no global flag), view history |
 
 ## Main flows
-**Shop registration.** Owner signs up, fills the form, uploads media via signed Cloudinary uploads (shop front photo and address proof required; owner ID and GST proof optional; never Aadhaar numbers), sets mandatory rates (`BIKE_WASH` for bike shops; `CAR_NORMAL` and `CAR_PREMIUM` for hatchback, sedan and SUV for car shops; both for `BOTH`), and submits. The shop is `PENDING`. Admin checks the documents and location, then approves or rejects with a reason. A rejected owner can correct and resubmit.
+**Shop registration.** Owner signs up, fills the form, uploads media via ImageKit V2 JWT-signed uploads (shop front photo and address proof required; owner ID and GST proof optional; never Aadhaar numbers), sets mandatory rates (`BIKE_WASH` for bike shops; `CAR_NORMAL` and `CAR_PREMIUM` for hatchback, sedan and SUV for car shops; both for `BOTH`), and submits. The shop is `PENDING`. Admin checks the documents and location, then approves or rejects with a reason. A rejected owner can correct and resubmit. If an `APPROVED` shop changes its name, address, PIN code, map pin, shop type, or address proof, it returns to `PENDING` (logged in `audit_log`) until an admin approves it again. Required `FRONT` photo and `ADDRESS_PROOF` document of an `APPROVED` shop can be replaced, but not deleted.
 
 **Online booking.** Customer picks a shop, vehicle, service and 15-minute start slot (up to 3 days ahead). The backend locks the shop's schedule, checks capacity using the service duration and creates the booking as `REQUESTED` (holding capacity). It expires after 10 minutes of shop opening time, and never later than `slot_start`. When the shop accepts, the customer gets a daily `A-NN` token and a 4-digit start code (shown only to the customer until washing starts).
 
@@ -156,7 +156,7 @@ Respect reduced motion. Buttons are at least 44 px high, and status always has a
 - Start codes are encrypted with a dedicated `START_CODE_KEY`, shown only to the customer, never to owner or staff, and set to `NULL` when washing starts or the booking reaches a final state.
 - In-memory rate limits (single instance) on login, OTP, walk-in requests and start codes.
 - Login lockouts (`failed_login_attempts`, `locked_until`) and start-code attempts persisted in PostgreSQL.
-- Input validation on the server; file type and size limits for uploads; signed Cloudinary uploads.
+- Input validation on the server; file type and size limits (5 MB, photo/doc caps) for uploads; ImageKit V2 JWT-signed uploads with server-side post-upload verification.
 - Private storage and short-lived signed links for ID and address proof documents. Collect only the proof needed; never store Aadhaar numbers.
 - Secrets only in environment variables. CORS allows only the Safora web address when direct cross-origin requests are enabled.
 - The dummy OTP is disabled in production; OTP delivery sits behind an interface.
@@ -177,7 +177,7 @@ Respect reduced motion. Buttons are at least 44 px high, and status always has a
 | Part | Service | Settings |
 |---|---|---|
 | Database | Neon | DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD |
-| Backend | Render (Singapore, free) | JWT_SECRET, MFA_ENCRYPTION_KEY, START_CODE_KEY, CLOUDINARY_URL, ALLOWED_ORIGIN, PROXY_SHARED_SECRET |
+| Backend | Render (Singapore, free) | JWT_SECRET, MFA_ENCRYPTION_KEY, START_CODE_KEY, IMAGEKIT_PUBLIC_KEY, IMAGEKIT_PRIVATE_KEY, IMAGEKIT_URL_ENDPOINT, ALLOWED_ORIGIN, PROXY_SHARED_SECRET |
 | Web | Cloudflare Pages | VITE_API_BASE_URL (same-origin `/api` proxy to backend) |
 | APKs | Expo EAS | EXPO_PUBLIC_API_URL |
 

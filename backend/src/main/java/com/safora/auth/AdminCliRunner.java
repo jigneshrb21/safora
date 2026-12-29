@@ -85,6 +85,12 @@ public class AdminCliRunner implements ApplicationRunner {
                     System.out.println("TOTP reset and all sessions revoked. Add this URI to your authenticator app:");
                     System.out.println(otpAuthUri);
                 }
+                case "reset-password" -> {
+                    String identifier = resolveIdentifier();
+                    String newPassword = requireEnv("ADMIN_PASSWORD");
+                    resetPassword(identifier, newPassword);
+                    System.out.println("Admin password updated and all sessions revoked.");
+                }
                 default -> throw new IllegalArgumentException("Unknown admin CLI command: " + command);
             }
         } catch (Exception ex) {
@@ -166,6 +172,20 @@ public class AdminCliRunner implements ApplicationRunner {
         auditLogService.record(null, AuditAction.ADMIN_MFA_RESET, admin.getId(), null,
                 Map.of("method", "TOTP", "sessionsRevoked", true, "via", "server_cli"), null);
         return totpService.buildOtpAuthUri(admin.getEmail(), secret);
+    }
+
+    @Transactional
+    public void resetPassword(String identifier, String newPassword) {
+        if (newPassword == null || newPassword.length() < 8) {
+            throw new IllegalArgumentException("ADMIN_PASSWORD must be at least 8 characters.");
+        }
+        User admin = findAdmin(identifier);
+        Instant now = Instant.now();
+        admin.changePassword(passwordEncoder.encode(newPassword), false, now);
+        userRepository.save(admin);
+        refreshTokenService.revokeAllForUser(admin.getId(), now);
+        auditLogService.record(null, AuditAction.ADMIN_PASSWORD_RESET, admin.getId(), null,
+                Map.of("sessionsRevoked", true, "via", "server_cli"), null);
     }
 
     private User findAdmin(String identifier) {

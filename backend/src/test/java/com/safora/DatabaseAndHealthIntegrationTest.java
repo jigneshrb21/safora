@@ -132,7 +132,9 @@ class DatabaseAndHealthIntegrationTest {
                 staffId, "Staff", "9000000002", "hash"
         );
 
-        // audit_log rejects invalid action
+        // audit_log allows ADMIN_PASSWORD_RESET and SHOP_REAPPROVAL_REQUIRED, rejects invalid action
+        jdbcTemplate.update("INSERT INTO audit_log (action, target_user_id) VALUES ('ADMIN_PASSWORD_RESET', ?)", staffId);
+        jdbcTemplate.update("INSERT INTO audit_log (action, target_user_id) VALUES ('SHOP_REAPPROVAL_REQUIRED', ?)", staffId);
         assertThatThrownBy(() -> jdbcTemplate.update(
                 "INSERT INTO audit_log (action, target_user_id) VALUES ('INVALID_ACTION', ?)",
                 staffId
@@ -208,7 +210,12 @@ class DatabaseAndHealthIntegrationTest {
         assertThat(health.statusCode()).isEqualTo(200);
         assertThat(health.body()).contains("\"status\":\"UP\"").contains("\"database\":\"UP\"");
 
-        for (String deniedPath : List.of("/api/v1/shops", "/api/v1/admin/shops", "/api/v1/bookings")) {
+        // Public approved shop list is permitted in Phase 4
+        HttpResponse<String> publicShops = get("/api/v1/shops");
+        assertThat(publicShops.statusCode()).isEqualTo(200);
+        assertThat(publicShops.body()).contains("\"items\"");
+
+        for (String deniedPath : List.of("/api/v1/admin/shops", "/api/v1/bookings")) {
             HttpResponse<String> denied = get(deniedPath);
             assertThat(denied.statusCode()).isIn(401, 403);
             assertThat(denied.body()).contains("\"code\"").contains("\"message\"").contains("\"fields\"");

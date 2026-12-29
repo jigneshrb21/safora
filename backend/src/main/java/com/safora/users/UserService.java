@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -39,7 +40,28 @@ public class UserService {
         User user = userRepository.findById(userId)
                 .filter(u -> u.getStatus() != UserStatus.DELETED)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication is required."));
-        return UserProfileResponse.from(user);
+        UUID shopId = resolveShopId(user);
+        return new UserProfileResponse(
+                user.getId(), user.getName(), user.getPhone(), user.getEmail(),
+                user.getRole(), user.getStatus(), user.isMustChangePassword(),
+                user.getPrivacyAcceptedAt(), shopId
+        );
+    }
+
+    private UUID resolveShopId(User user) {
+        if (user.getRole() == UserRole.STAFF) {
+            List<UUID> ids = jdbcTemplate.queryForList(
+                    "SELECT shop_id FROM shop_staff WHERE user_id = ? AND active = true LIMIT 1",
+                    UUID.class, user.getId());
+            return ids.isEmpty() ? null : ids.getFirst();
+        }
+        if (user.getRole() == UserRole.OWNER) {
+            List<UUID> ids = jdbcTemplate.queryForList(
+                    "SELECT id FROM shops WHERE owner_id = ? ORDER BY created_at DESC LIMIT 1",
+                    UUID.class, user.getId());
+            return ids.isEmpty() ? null : ids.getFirst();
+        }
+        return null;
     }
 
     @Transactional

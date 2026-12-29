@@ -216,7 +216,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
         "onlineBookingEnabled": true,
         "startingPricePaise": 25000,
         "waitRangeMin": { "min": 10, "max": 20 },
-        "frontPhotoUrl": "https://res.cloudinary.com/..."
+        "frontPhotoUrl": "https://ik.imagekit.io/your_id/shops/..."
       }
     ],
     "page": 0, "size": 20, "totalElements": 1, "totalPages": 1
@@ -280,7 +280,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`.
 
 ### `PUT /shops/{id}`
-- **Role:** `OWNER` (owner of shop only). Updates details, `phone`, `hours`, `bays`, `openState` (`OPEN | BUSY | CLOSED`). `CLOSED` blocks **new** requests only (staff can still accept/reject existing requests and finish the queue).
+- **Role:** `OWNER` (owner of shop only). Updates details, `phone`, `hours`, `bays`, `openState` (`OPEN | BUSY | CLOSED`). `CLOSED` blocks **new** requests only (staff can still accept/reject existing requests and finish the queue). If an **`APPROVED`** shop changes `name`, `address`, `pinCode`, `latitude`/`longitude`, or `shopType`, status resets to **`PENDING`** and an immutable `SHOP_REAPPROVAL_REQUIRED` entry is written to `audit_log`.
 - **Response `200 OK`:** Updated shop.
 - **Errors:** `400 VALIDATION_ERROR` (e.g., `bays < 1`), `403 FORBIDDEN`, `404 NOT_FOUND`, `409 BAY_REDUCTION_CONFLICT` (lowering `bays` would leave current or future bookings without a bay).
 
@@ -290,27 +290,41 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `400 MISSING_REQUIRED_DOCS` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION`.
 
 ### `POST /shops/{id}/media/signature`
-- **Role:** `OWNER` (owner of shop only). Issues a short-lived signed Cloudinary upload payload. Documents are directed to authenticated/private storage; photos to public storage.
+- **Role:** `OWNER` (owner of shop only). **Rate-limited per owner.** Issues a short-lived **ImageKit Upload API V2** one-time HS256 JWT (`header.kid = IMAGEKIT_PUBLIC_KEY`) locking `fileName`, `folder`, `isPrivateFile`, `checks` (MIME & `<= 5 MB`), and `exp`. `IMAGEKIT_PRIVATE_KEY` never leaves the server.
 - **Request:** `{ "target": "PHOTO", "kind": "FRONT", "mimeType": "image/jpeg", "sizeBytes": 420000 }` (`target`: `PHOTO | DOCUMENT`).
-- **Response `200 OK`:** `{ "cloudName": "...", "apiKey": "...", "timestamp": 1767000000, "folder": "...", "publicId": "...", "signature": "...", "type": "upload" }`. (`type: "authenticated"` for `DOCUMENT`.)
-- **Errors:** `400 INVALID_FILE` (disallowed MIME type or size exceeded), `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Response `200 OK`:** `{ "uploadUrl": "https://upload.imagekit.io/api/v2/files/upload", "token": "<jwt>", "publicKey": "...", "urlEndpoint": "...", "folder": "/shops/{id}/photos", "fileName": "...", "isPrivateFile": false, "checks": "...", "expiresAt": 1767000600 }`. (`isPrivateFile: true` and `/shops/{id}/documents` for `DOCUMENT`.)
+- **Errors:** `400 INVALID_FILE` (disallowed MIME type or size > 5 MB), `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `429 RATE_LIMITED`, `503 MEDIA_NOT_CONFIGURED`.
 
 ### `POST /shops/{id}/photos`
-- **Role:** `OWNER` (owner of shop only). Registers a completed Cloudinary photo upload in `shop_photos`.
-- **Request:** `{ "kind": "FRONT", "cloudinaryPublicId": "...", "url": "https://res.cloudinary.com/...", "mimeType": "image/jpeg", "sizeBytes": 420000, "sortOrder": 0 }`
-- **Response `201 Created`:** Saved photo record. (Replacing `FRONT` replaces the previous `FRONT` record.)
-- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Role:** `OWNER` (owner of shop only). Verifies the uploaded file server-side via ImageKit Get File Details API (`filePath` inside `/shops/{id}/photos/`, allowed MIME, size `<= 5 MB`, `isPrivateFile == false`). If verification fails and the file is inside this shop's own folder, deletes it from ImageKit; never deletes or attaches another shop's file. Replacing `FRONT` replaces the previous `FRONT` record.
+- **Request:** `{ "kind": "FRONT", "imagekitFileId": "...", "sortOrder": 0 }`
+- **Response `201 Created`:** Saved photo record (`id`, `kind`, `imagekitFileId`, `filePath`, `url`, `mimeType`, `sizeBytes`, `sortOrder`).
+- **Errors:** `400 INVALID_FILE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `503 MEDIA_NOT_CONFIGURED`.
 
 ### `DELETE /shops/{id}/photos/{photoId}`
-- **Role:** `OWNER` (owner of shop only). Removes the photo record and deletes the Cloudinary asset.
+- **Role:** `OWNER` (owner of shop only). Removes the photo record and deletes the ImageKit asset. Cannot delete the `FRONT` photo of an `APPROVED` shop (replace via `POST /shops/{id}/photos` instead).
 - **Response `204 No Content`**
-- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 REQUIRED_MEDIA_CANNOT_DELETE`.
+
+### `GET /shops/{id}/documents`
+- **Role:** `OWNER` (owner of shop only). Lists metadata for the shop's private documents (no permanent URLs).
+- **Response `200 OK`:** `{ "items": [{ "id": "uuid", "kind": "ADDRESS_PROOF", "mimeType": "application/pdf", "sizeBytes": 350000, "createdAt": "..." }] }`.
 
 ### `POST /shops/{id}/documents`
-- **Role:** `OWNER` (owner of shop only). Registers a completed private Cloudinary document upload in `shop_documents` (`ADDRESS_PROOF`, `OWNER_ID`, `GST_PROOF`). **No Aadhaar numbers accepted or stored.**
-- **Request:** `{ "kind": "ADDRESS_PROOF", "cloudinaryPublicId": "...", "mimeType": "application/pdf", "sizeBytes": 350000 }`
+- **Role:** `OWNER` (owner of shop only). Verifies the uploaded file server-side via ImageKit Get File Details API (`filePath` inside `/shops/{id}/documents/`, allowed MIME, size `<= 5 MB`, **`isPrivateFile == true`**). If verification fails and the file is inside this shop's own folder, deletes it; never deletes or attaches another shop's file. Replacing `ADDRESS_PROOF` on an `APPROVED` shop resets status to **`PENDING`** and logs `SHOP_REAPPROVAL_REQUIRED` in `audit_log`. **No Aadhaar numbers accepted or stored.**
+- **Request:** `{ "kind": "ADDRESS_PROOF", "imagekitFileId": "..." }`
 - **Response `201 Created`:** `{ "id": "uuid", "kind": "ADDRESS_PROOF", "mimeType": "application/pdf", "sizeBytes": 350000, "createdAt": "..." }` *(no public URL returned)*.
-- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Errors:** `400 INVALID_FILE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `503 MEDIA_NOT_CONFIGURED`.
+
+### `GET /shops/{id}/documents/{docId}/url`
+- **Role:** `OWNER` (owner of shop only). Generates a short-lived signed ImageKit URL (`ik-t`, `ik-s`) for viewing a private document.
+- **Response `200 OK`:** `{ "url": "https://ik.imagekit.io/...?ik-t=...&ik-s=...", "expiresInSeconds": 300 }`.
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `503 MEDIA_NOT_CONFIGURED`.
+
+### `DELETE /shops/{id}/documents/{docId}`
+- **Role:** `OWNER` (owner of shop only). Removes the document record and deletes the private ImageKit asset. Cannot delete the `ADDRESS_PROOF` document of an `APPROVED` shop (replace instead).
+- **Response `204 No Content`**
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 REQUIRED_MEDIA_CANNOT_DELETE`.
 
 ---
 
@@ -593,9 +607,9 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `404 NOT_FOUND`.
 
 ### `GET /admin/shops/{id}/documents/{docId}/url`
-- **Role:** `ADMIN` only. Generates a short-lived signed Cloudinary URL for viewing a private document (`ADDRESS_PROOF`, `OWNER_ID`, `GST_PROOF`).
-- **Response `200 OK`:** `{ "url": "https://res.cloudinary.com/...signed...", "expiresInSeconds": 300 }`.
-- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Role:** `ADMIN` only. Generates a short-lived signed ImageKit URL (`ik-t`, `ik-s`) for viewing a private document (`ADDRESS_PROOF`, `OWNER_ID`, `GST_PROOF`).
+- **Response `200 OK`:** `{ "url": "https://ik.imagekit.io/...?ik-t=...&ik-s=...", "expiresInSeconds": 300 }`.
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `503 MEDIA_NOT_CONFIGURED`.
 
 ### `POST /admin/shops/{id}/decision`
 - **Role:** `ADMIN`. Logs an immutable row in `approvals` and updates `shops.status`.

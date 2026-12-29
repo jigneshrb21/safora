@@ -18,13 +18,22 @@ public record SaforaProperties(
         String otpProvider,
         long otpTtlSeconds,
         int loginMaxAttempts,
-        int loginLockoutMinutes
+        int loginLockoutMinutes,
+        String imagekitPublicKey,
+        String imagekitPrivateKey,
+        String imagekitUrlEndpoint,
+        long imagekitUploadTtlSeconds,
+        long imagekitSignedUrlTtlSeconds,
+        long imagekitMaxFileBytes
 ) {
     public SaforaProperties {
         appEnv = (appEnv == null || appEnv.isBlank()) ? "prod" : appEnv.trim().toLowerCase(Locale.ROOT);
         otpProvider = (otpProvider == null || otpProvider.isBlank()) ? "disabled" : otpProvider.trim().toLowerCase(Locale.ROOT);
         allowedOrigin = allowedOrigin == null ? "" : allowedOrigin.trim();
         proxySharedSecret = proxySharedSecret == null ? "" : proxySharedSecret.trim();
+        imagekitPublicKey = imagekitPublicKey == null ? "" : imagekitPublicKey.trim();
+        imagekitPrivateKey = imagekitPrivateKey == null ? "" : imagekitPrivateKey.trim();
+        imagekitUrlEndpoint = imagekitUrlEndpoint == null ? "" : imagekitUrlEndpoint.trim().replaceAll("/+$", "");
         if (jwtAccessTtlSeconds <= 0) {
             jwtAccessTtlSeconds = 900;
         }
@@ -40,10 +49,23 @@ public record SaforaProperties(
         if (loginLockoutMinutes <= 0) {
             loginLockoutMinutes = 15;
         }
+        if (imagekitUploadTtlSeconds <= 0) {
+            imagekitUploadTtlSeconds = 600;
+        }
+        if (imagekitSignedUrlTtlSeconds <= 0) {
+            imagekitSignedUrlTtlSeconds = 300;
+        }
+        if (imagekitMaxFileBytes <= 0) {
+            imagekitMaxFileBytes = 5_242_880L;
+        }
     }
 
     public boolean isProductionEnv() {
         return "prod".equals(appEnv) || "production".equals(appEnv);
+    }
+
+    public boolean isImageKitConfigured() {
+        return !imagekitPublicKey.isEmpty() && !imagekitPrivateKey.isEmpty() && !imagekitUrlEndpoint.isEmpty();
     }
 
     public byte[] decodedJwtSecret() {

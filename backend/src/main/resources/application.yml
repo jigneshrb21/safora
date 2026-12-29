@@ -40,3 +40,9 @@ safora:
   otp-ttl-seconds: ${OTP_TTL_SECONDS:300}
   login-max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
   login-lockout-minutes: ${LOGIN_LOCKOUT_MINUTES:15}
+  imagekit-public-key: ${IMAGEKIT_PUBLIC_KEY:}
+  imagekit-private-key: ${IMAGEKIT_PRIVATE_KEY:}
+  imagekit-url-endpoint: ${IMAGEKIT_URL_ENDPOINT:}
+  imagekit-upload-ttl-seconds: ${IMAGEKIT_UPLOAD_TTL_SECONDS:600}
+  imagekit-signed-url-ttl-seconds: ${IMAGEKIT_SIGNED_URL_TTL_SECONDS:300}
+  imagekit-max-file-bytes: ${IMAGEKIT_MAX_FILE_BYTES:5242880}

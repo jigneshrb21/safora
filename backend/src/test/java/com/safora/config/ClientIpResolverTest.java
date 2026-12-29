@@ -8,7 +8,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ClientIpResolverTest {
 
     private static SaforaProperties propsWithSecret(String secret) {
-        return new SaforaProperties("test", "x", 900, 30, "y", "", true, secret, "disabled", 300, 5, 15);
+        return new SaforaProperties("test", "x", 900, 30, "y", "", true, secret,
+                "disabled", 300, 5, 15, "", "", "", 600, 300, 5_242_880L);
     }
 
     @Test

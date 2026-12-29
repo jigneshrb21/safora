@@ -1,12 +1,12 @@
 # Safora Backend
 
-Spring Boot 4.2.1 backend (Java 21, PostgreSQL, Flyway) — currently **Phase 3** (authentication, roles, TOTP admin login, revocable refresh tokens, CSRF/proxy security, and audit log). Deployed as Docker on **Render (Singapore, free)** with **Neon PostgreSQL**.
+Spring Boot 4.2.1 backend (Java 21, PostgreSQL, Flyway) — currently **Phase 4** (shops, services, staff management, ImageKit media, admin approval, and public shop discovery). Deployed as Docker on **Render (Singapore, free)** with **Neon PostgreSQL**.
 
 ## Environment Variables
 
 Copy `.env.example` to `.env` (never commit `.env` or print its values). Note that `APP_ENV` defaults to **`prod`** so `OTP_PROVIDER=dummy` fails closed unless explicitly set to a non-production value (`dev`, `local`, `test`).
 
-`START_CODE_KEY` and `CLOUDINARY_URL` are **not** required yet (Phases 5 and 4).
+`START_CODE_KEY` is **not** required yet (Phase 5). ImageKit variables (`IMAGEKIT_PUBLIC_KEY`, `IMAGEKIT_PRIVATE_KEY`, `IMAGEKIT_URL_ENDPOINT`) are optional at startup so health checks continue working before ImageKit is configured; media endpoints return `503 MEDIA_NOT_CONFIGURED` until set.
 
 ### Load `backend/.env` Locally (Without Printing Values)
 
@@ -43,6 +43,9 @@ Set `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET`, and `MFA
 # Set up or rotate TOTP for an existing admin (revokes all active sessions on reset)
 .\mvnw.cmd -q spring-boot:run "-Dspring-boot.run.arguments=--safora.admin-cli=setup-totp"
 .\mvnw.cmd -q spring-boot:run "-Dspring-boot.run.arguments=--safora.admin-cli=reset-totp"
+
+# Reset an admin's password (revokes all active sessions; never prints the password)
+.\mvnw.cmd -q spring-boot:run "-Dspring-boot.run.arguments=--safora.admin-cli=reset-password"
 ```
 
 *(For `setup-totp` and `reset-totp`, set `ADMIN_EMAIL` or `ADMIN_PHONE`.)* Each command writes an entry to `audit_log` with zero secrets stored and exits immediately.

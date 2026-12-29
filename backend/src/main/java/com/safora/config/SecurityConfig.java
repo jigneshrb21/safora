@@ -59,6 +59,17 @@ public class SecurityConfig {
                                 "/api/v1/auth/otp/request",
                                 "/api/v1/auth/otp/verify"
                         ).permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shops/mine").hasAnyRole("OWNER", "STAFF")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shops", "/api/v1/shops/*").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/shops").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PUT, "/api/v1/shops/*").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/api/v1/shops/*/resubmit").hasRole("OWNER")
+                        .requestMatchers("/api/v1/shops/*/media/**",
+                                "/api/v1/shops/*/photos", "/api/v1/shops/*/photos/**",
+                                "/api/v1/shops/*/documents", "/api/v1/shops/*/documents/**",
+                                "/api/v1/shops/*/services", "/api/v1/shops/*/services/**",
+                                "/api/v1/shops/*/staff", "/api/v1/shops/*/staff/**").hasRole("OWNER")
+                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/v1/auth/change-password").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
                         .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").authenticated()
