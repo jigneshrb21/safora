@@ -2,9 +2,9 @@
 FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
-COPY pom.xml ./
+COPY pom.xml maven-settings.xml ./
 COPY src src
-RUN mvn -B -DskipTests package
+RUN mvn -B -s maven-settings.xml -DskipTests package
 
 # Stage 2: Minimal runtime image tuned for small (~512 MB) containers
 FROM eclipse-temurin:21-jre-alpine AS runtime
