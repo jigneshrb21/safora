@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.OptionalLong;
 import java.util.UUID;
 
 @Service
@@ -80,7 +81,7 @@ public class AuthService {
     public LoginOutcome login(AuthDtos.LoginRequest request) {
         Instant now = Instant.now();
         String identifier = request.identifier().trim();
-        Optional<User> userOpt = findByIdentifier(identifier);
+        Optional<User> userOpt = findByIdentifierForUpdate(identifier);
 
         if (userOpt.isEmpty()) {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Invalid credentials.");
@@ -127,7 +128,7 @@ public class AuthService {
         UUID userId = jwtService.parseMfaChallengeToken(request.mfaChallengeToken())
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid MFA challenge token."));
 
-        User user = userRepository.findById(userId)
+        User user = userRepository.findByIdForUpdate(userId)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid MFA challenge token."));
 
         if (user.getRole() != UserRole.ADMIN || user.getStatus() == UserStatus.DELETED) {
@@ -145,7 +146,8 @@ public class AuthService {
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP", "TOTP is not configured."));
 
         String secret = CryptoUtils.decryptAesGcm(mfa.getSecretEncrypted(), properties.decodedMfaEncryptionKey());
-        if (!totpService.verifyCode(secret, request.code(), now)) {
+        OptionalLong matchedStep = totpService.findMatchingStep(secret, request.code(), now);
+        if (matchedStep.isEmpty()) {
             user.recordFailedLogin(properties.loginMaxAttempts(), properties.loginLockoutMinutes(), now);
             userRepository.save(user);
             if (user.isLocked(now)) {
@@ -155,7 +157,18 @@ public class AuthService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP", "Invalid authenticator code.");
         }
 
-        mfa.markVerified(now);
+        if (mfa.getLastUsedStep() != null && matchedStep.getAsLong() <= mfa.getLastUsedStep()) {
+            user.recordFailedLogin(properties.loginMaxAttempts(), properties.loginLockoutMinutes(), now);
+            userRepository.save(user);
+            if (user.isLocked(now)) {
+                throw new ApiException(HttpStatus.TOO_MANY_REQUESTS, "ACCOUNT_LOCKED",
+                        "Account is temporarily locked due to too many failed attempts.");
+            }
+            throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOTP",
+                    "This authenticator code has already been used.");
+        }
+
+        mfa.markStepUsed(matchedStep.getAsLong(), now);
         userMfaRepository.save(mfa);
         user.resetLoginFailures(now);
         userRepository.save(user);
@@ -220,11 +233,11 @@ public class AuthService {
         );
     }
 
-    private Optional<User> findByIdentifier(String identifier) {
+    private Optional<User> findByIdentifierForUpdate(String identifier) {
         if (identifier.contains("@")) {
-            return userRepository.findActiveByEmail(identifier.toLowerCase(Locale.ROOT));
+            return userRepository.findActiveByEmailForUpdate(identifier.toLowerCase(Locale.ROOT));
         }
-        return userRepository.findActiveByPhone(identifier);
+        return userRepository.findActiveByPhoneForUpdate(identifier);
     }
 
     public record IssuedSession(

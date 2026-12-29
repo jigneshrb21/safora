@@ -175,6 +175,7 @@ TOTP two-step login settings (required for `ADMIN` accounts). Initial setup and 
 | `secret_encrypted` | `TEXT` | NO | — | Encrypted using `MFA_ENCRYPTION_KEY` env var |
 | `enabled` | `BOOLEAN` | NO | `false` | `true` once first TOTP code is verified |
 | `verified_at` | `TIMESTAMPTZ` | YES | — | Timestamp of TOTP verification |
+| `last_used_step` | `BIGINT` | YES | — | Last accepted 30-second TOTP time step (prevents replay; cleared on reset) |
 | `created_at` | `TIMESTAMPTZ` | NO | `now()` | UTC |
 | `updated_at` | `TIMESTAMPTZ` | NO | `now()` | UTC |
 
@@ -649,3 +650,4 @@ Inside one transaction:
 - `V2__shops_and_catalog.sql` (`shops`, `shop_staff`, `shop_hours`, `shop_photos`, `shop_documents`, `services`, `service_prices`, `approvals`, `shop_fees`)
 - `V3__vehicles_and_bookings.sql` (`vehicles`, `shop_daily_counters`, `bookings`, `booking_events`)
 - `V4__audit_log.sql` (`audit_log`)
+- `V5__totp_replay_protection.sql` (`user_mfa.last_used_step`)

@@ -10,6 +10,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.OptionalLong;
 
 /**
  * RFC 6238 TOTP helper (HMAC-SHA1, 6 digits, 30-second period, +/- 1 window).
@@ -39,18 +40,26 @@ public class TotpService {
     }
 
     public boolean verifyCode(String base32Secret, String code, Instant now) {
+        return findMatchingStep(base32Secret, code, now).isPresent();
+    }
+
+    /**
+     * Returns the matching 30-second epoch step within the +/- 1 step window, or empty if invalid.
+     */
+    public OptionalLong findMatchingStep(String base32Secret, String code, Instant now) {
         if (code == null || !code.matches("^[0-9]{6}$")) {
-            return false;
+            return OptionalLong.empty();
         }
         byte[] key = decodeBase32(base32Secret);
         long currentStep = Math.floorDiv(now.getEpochSecond(), PERIOD_SECONDS);
         for (long offset = -1; offset <= 1; offset++) {
-            String candidate = generateCode(key, currentStep + offset);
+            long step = currentStep + offset;
+            String candidate = generateCode(key, step);
             if (CryptoUtils.constantTimeEquals(candidate, code)) {
-                return true;
+                return OptionalLong.of(step);
             }
         }
-        return false;
+        return OptionalLong.empty();
     }
 
     public String generateCodeAt(String base32Secret, Instant instant) {

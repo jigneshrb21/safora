@@ -30,6 +30,9 @@ public class UserMfa {
     @Column(name = "verified_at")
     private Instant verifiedAt;
 
+    @Column(name = "last_used_step")
+    private Long lastUsedStep;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -53,12 +56,14 @@ public class UserMfa {
         this.secretEncrypted = newSecretEncrypted;
         this.enabled = true;
         this.verifiedAt = null;
+        this.lastUsedStep = null;
         this.updatedAt = now;
     }
 
-    public void markVerified(Instant now) {
+    public void markStepUsed(long step, Instant now) {
         this.enabled = true;
         this.verifiedAt = now;
+        this.lastUsedStep = step;
         this.updatedAt = now;
     }
 
@@ -68,4 +73,5 @@ public class UserMfa {
     public String getSecretEncrypted() { return secretEncrypted; }
     public boolean isEnabled() { return enabled; }
     public Instant getVerifiedAt() { return verifiedAt; }
+    public Long getLastUsedStep() { return lastUsedStep; }
 }

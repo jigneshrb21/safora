@@ -56,10 +56,17 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -475,6 +482,115 @@ class AuthIntegrationTest {
                 {"name":"New","phone":"9600000099","email":"gone@example.com","password":"password123","role":"CUSTOMER","privacyAccepted":true,"clientType":"MOBILE"}
                 """, Map.of());
         assertThat(reReg.statusCode()).isEqualTo(201);
+    }
+
+    @Test
+    void concurrentRefreshWithSameTokenAllowsOnlyOneSuccess() throws Exception {
+        HttpResponse<String> reg = post("/api/v1/auth/register", """
+                {"name":"RaceUser","phone":"9500000001","email":"race1@example.com","password":"password123","role":"CUSTOMER","privacyAccepted":true,"clientType":"MOBILE"}
+                """, Map.of());
+        assertThat(reg.statusCode()).isEqualTo(201);
+        String refreshToken = extractJson(reg.body(), "refreshToken");
+
+        List<Integer> statuses = runConcurrently(2, i ->
+                post("/api/v1/auth/refresh", "{\"refreshToken\":\"" + refreshToken + "\"}", Map.of()).statusCode()
+        );
+
+        assertThat(statuses.stream().filter(s -> s == 200).count()).isEqualTo(1);
+        assertThat(statuses.stream().filter(s -> s == 401).count()).isEqualTo(1);
+    }
+
+    @Test
+    void concurrentFailedLoginsAreAllCountedAndLockAccount() throws Exception {
+        HttpResponse<String> reg = post("/api/v1/auth/register", """
+                {"name":"LockRace","phone":"9500000002","email":"race2@example.com","password":"password123","role":"CUSTOMER","privacyAccepted":true,"clientType":"MOBILE"}
+                """, Map.of());
+        assertThat(reg.statusCode()).isEqualTo(201);
+
+        List<Integer> statuses = runConcurrently(5, i ->
+                post("/api/v1/auth/login",
+                        "{\"identifier\":\"9500000002\",\"password\":\"wrongpass\",\"clientType\":\"MOBILE\"}",
+                        Map.of()).statusCode()
+        );
+
+        assertThat(statuses.stream().filter(s -> s == 401 || s == 429).count()).isEqualTo(5);
+        assertThat(statuses.stream().filter(s -> s == 429).count()).isGreaterThanOrEqualTo(1);
+
+        User after = userRepository.findActiveByPhone("9500000002").orElseThrow();
+        assertThat(after.getFailedLoginAttempts()).isEqualTo(5);
+        assertThat(after.getLockedUntil()).isNotNull();
+
+        HttpResponse<String> validWhileLocked = post("/api/v1/auth/login",
+                "{\"identifier\":\"9500000002\",\"password\":\"password123\",\"clientType\":\"MOBILE\"}",
+                Map.of());
+        assertThat(validWhileLocked.statusCode()).isEqualTo(429);
+        assertThat(validWhileLocked.body()).contains("ACCOUNT_LOCKED");
+    }
+
+    @Test
+    void totpRejectsReplayedTimeStepSequentiallyAndConcurrently() throws Exception {
+        String otpAuthUri = adminCliRunner.createAdmin("TotpAdmin", "9500000003", "totpadmin@safora.in", "AdminPass123!");
+        String secret = extractSecretFromOtpAuth(otpAuthUri);
+        String code = totpService.generateCodeAt(secret, Instant.now());
+
+        // Obtain two valid MFA challenge tokens
+        String challenge1 = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"totpadmin@safora.in\",\"password\":\"AdminPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "mfaChallengeToken");
+        String challenge2 = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"totpadmin@safora.in\",\"password\":\"AdminPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "mfaChallengeToken");
+
+        // Concurrent submission of the exact same TOTP code -> only one succeeds
+        List<String> challenges = List.of(challenge1, challenge2);
+        List<Integer> statuses = runConcurrently(2, i ->
+                post("/api/v1/auth/admin/verify-totp",
+                        "{\"mfaChallengeToken\":\"" + challenges.get(i) + "\",\"code\":\"" + code + "\",\"clientType\":\"MOBILE\"}",
+                        Map.of()).statusCode()
+        );
+        assertThat(statuses.stream().filter(s -> s == 200).count()).isEqualTo(1);
+        assertThat(statuses.stream().filter(s -> s == 401).count()).isEqualTo(1);
+
+        // Sequential replay of the same code with a fresh challenge also fails
+        String challenge3 = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"totpadmin@safora.in\",\"password\":\"AdminPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "mfaChallengeToken");
+        HttpResponse<String> replay = post("/api/v1/auth/admin/verify-totp",
+                "{\"mfaChallengeToken\":\"" + challenge3 + "\",\"code\":\"" + code + "\",\"clientType\":\"MOBILE\"}",
+                Map.of());
+        assertThat(replay.statusCode()).isEqualTo(401);
+        assertThat(replay.body()).contains("INVALID_TOTP");
+    }
+
+    @FunctionalInterface
+    private interface IndexedTask {
+        int run(int index) throws Exception;
+    }
+
+    private List<Integer> runConcurrently(int threads, IndexedTask task) throws Exception {
+        ExecutorService executor = Executors.newFixedThreadPool(threads);
+        CountDownLatch ready = new CountDownLatch(threads);
+        CountDownLatch start = new CountDownLatch(1);
+        try {
+            List<Future<Integer>> futures = new ArrayList<>();
+            for (int i = 0; i < threads; i++) {
+                int idx = i;
+                futures.add(executor.submit((Callable<Integer>) () -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    return task.run(idx);
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            List<Integer> results = new ArrayList<>();
+            for (Future<Integer> future : futures) {
+                results.add(future.get(15, TimeUnit.SECONDS));
+            }
+            return results;
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @TestConfiguration

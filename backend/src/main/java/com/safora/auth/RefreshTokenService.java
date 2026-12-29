@@ -37,7 +37,7 @@ public class RefreshTokenService {
             throw new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Refresh token is required.");
         }
         String hash = CryptoUtils.sha256Hex(rawToken);
-        RefreshToken existing = refreshTokenRepository.findByTokenHash(hash)
+        RefreshToken existing = refreshTokenRepository.findByTokenHashForUpdate(hash)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "INVALID_TOKEN", "Invalid refresh token."));
 
         if (existing.isRevoked()) {
