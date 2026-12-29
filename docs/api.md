@@ -290,7 +290,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `400 MISSING_REQUIRED_DOCS` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION`.
 
 ### `POST /shops/{id}/media/signature`
-- **Role:** `OWNER` (owner of shop only). **Rate-limited per owner.** Issues a short-lived **ImageKit Upload API V2** one-time HS256 JWT (`header.kid = IMAGEKIT_PUBLIC_KEY`) locking `fileName`, `folder`, `isPrivateFile`, `checks` (MIME & `<= 5 MB`), and `exp`. `IMAGEKIT_PRIVATE_KEY` never leaves the server.
+- **Role:** `OWNER` (owner of shop only). **Rate-limited per owner.** Issues a short-lived **ImageKit Upload API V2** one-time HS256 JWT (`header.kid = IMAGEKIT_PUBLIC_KEY`) locking `fileName`, `folder`, `isPrivateFile`, `checks` (MIME & `<= 5 MB`), and `exp`. Inside the JWT payload (and when the client submits the upload to ImageKit V2), `isPrivateFile` is encoded as the text `"true"`/`"false"`; the API response field stays a JSON boolean. `IMAGEKIT_PRIVATE_KEY` never leaves the server.
 - **Request:** `{ "target": "PHOTO", "kind": "FRONT", "mimeType": "image/jpeg", "sizeBytes": 420000 }` (`target`: `PHOTO | DOCUMENT`).
 - **Response `200 OK`:** `{ "uploadUrl": "https://upload.imagekit.io/api/v2/files/upload", "token": "<jwt>", "publicKey": "...", "urlEndpoint": "...", "folder": "/shops/{id}/photos", "fileName": "...", "isPrivateFile": false, "checks": "...", "expiresAt": 1767000600 }`. (`isPrivateFile: true` and `/shops/{id}/documents` for `DOCUMENT`.)
 - **Errors:** `400 INVALID_FILE` (disallowed MIME type or size > 5 MB), `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `429 RATE_LIMITED`, `503 MEDIA_NOT_CONFIGURED`.

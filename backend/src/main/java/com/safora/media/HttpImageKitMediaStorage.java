@@ -60,7 +60,7 @@ public class HttpImageKitMediaStorage implements MediaStorage {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("fileName", fileName);
         payload.put("folder", folder);
-        payload.put("isPrivateFile", isPrivateFile);
+        payload.put("isPrivateFile", String.valueOf(isPrivateFile));
         payload.put("checks", checks);
         payload.put("iat", now);
         payload.put("exp", expiresAt);

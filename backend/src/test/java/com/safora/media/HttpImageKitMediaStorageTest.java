@@ -51,9 +51,16 @@ class HttpImageKitMediaStorageTest {
         assertThat(header).contains("\"alg\":\"HS256\"").contains("\"kid\":\"" + publicKey + "\"");
         assertThat(payload)
                 .contains("\"folder\":\"/shops/abc/documents\"")
-                .contains("\"isPrivateFile\":true")
+                .contains("\"isPrivateFile\":\"true\"")
                 .contains("\"fileName\":\"doc.pdf\"")
                 .contains("5242880");
+
+        MediaStorage.UploadAuthPayload publicAuth = storage.createUploadAuth(
+                "/shops/abc/photos", "front.jpg", false, "\"file.size\" <= 5242880");
+        assertThat(publicAuth.isPrivateFile()).isFalse();
+        String publicPayload = new String(
+                Base64.getUrlDecoder().decode(publicAuth.token().split("\\.")[1]), StandardCharsets.UTF_8);
+        assertThat(publicPayload).contains("\"isPrivateFile\":\"false\"");
 
         MediaStorage.SignedUrl signed = storage.createSignedUrl("/shops/abc/documents/doc.pdf", 300);
         assertThat(signed.url()).contains("ik-t=").contains("ik-s=").doesNotContain(privateKey);
