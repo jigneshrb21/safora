@@ -267,6 +267,10 @@ export function createApiClient(customFetch?: typeof fetch): ApiClient {
         !path.startsWith('/auth/admin/verify-totp') &&
         !path.startsWith('/auth/refresh')
       ) {
+        const firstError = await parseError(response);
+        if (firstError.code === 'INVALID_CREDENTIALS') {
+          throw firstError;
+        }
         const refreshOutcome = await tryRefreshSession();
         if (refreshOutcome.ok) {
           response = await performFetch(execute);

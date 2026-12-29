@@ -30,5 +30,3 @@ dist/
 *.tsbuildinfo
 .expo/
 .eas/
-
-*.tsbuildinfo
