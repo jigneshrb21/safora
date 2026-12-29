@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Safora</title>
+<meta name="claude:search" content="Safora is a car and bike wash booking prototype. Visitors pick a vehicle and wash, see an estimated wait and get a queue token; a shop view adds walk-ins and moves washes along. Light blue and white with animated water. Sample data only.">
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#f7fbff;--card:#fff;--ink:#14324a;--mut:#536b7f;--line:#dbe9f3;--blue:#1565d8;--aqua:#22b8cf;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box}html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif}
+h1,h2,.brand,.big{font-family:Sora,system-ui,sans-serif;letter-spacing:-.03em;line-height:1.1}
+header{position:relative;overflow:hidden;background:linear-gradient(160deg,#d9f4fb,#eaf3ff 60%,#fff);color:var(--ink);padding:18px 20px 110px}
+.wrap{max-width:1040px;margin:auto;position:relative}
+nav{display:flex;justify-content:space-between;align-items:center}.brand{font-size:1.5rem;font-weight:800}
+h1{font-size:clamp(2.3rem,6vw,4.2rem);margin:56px 0 14px;max-width:13ch}
+header p{max-width:42ch;color:var(--mut);margin:0}
+.brand{color:var(--blue)}
+.wave{position:absolute;bottom:-1px;left:0;width:200%;height:70px;animation:flow 9s linear infinite;fill:var(--bg)}
+.wave.back{fill:var(--aqua);opacity:.4;height:95px;animation-duration:14s}
+@keyframes flow{to{transform:translateX(-50%)}}
+.drop{position:absolute;bottom:40px;border-radius:50%;border:1.5px solid #22b8cf99;background:#ffffff80;animation:up 7s ease-in infinite}
+@keyframes up{from{transform:translateY(0);opacity:0}20%{opacity:1}to{transform:translateY(-320px);opacity:0}}
+main{max-width:1040px;margin:-30px auto 40px;padding:0 20px;position:relative}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:20px;align-items:start}
+.card{background:var(--card);border:1px solid var(--line);border-radius:20px;padding:22px;box-shadow:0 18px 40px -26px #1565d855}
+h2{font-size:1.25rem;margin:0 0 16px}
+button{font:600 .95rem Inter,system-ui,sans-serif;cursor:pointer;border-radius:11px;border:1px solid var(--line);background:none;color:var(--ink);padding:10px 14px;transition:transform .15s,background .2s}
+button:active{transform:scale(.96)}button:focus-visible{outline:3px solid var(--aqua);outline-offset:2px}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+.go{background:var(--blue);border:0;color:#fff;width:100%;padding:14px;box-shadow:0 10px 22px -10px #1565d8}
+nav button{background:#fff}
+.big{font-size:2.2rem;font-weight:800}.mut{color:var(--mut)}
+ul{list-style:none;margin:0;padding:0}
+li{padding:12px 0;border-top:1px solid var(--line);animation:in .4s both}
+@keyframes in{from{opacity:0;transform:translateX(20px)}}
+.line{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden;margin-top:8px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,var(--aqua),#a6f4fb,var(--aqua));background-size:60px 100%;animation:water 1s linear infinite}
+@keyframes water{to{background-position:60px 0}}
+#shops{display:block;margin-bottom:8px}
+#shops button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-top:1px solid var(--line);border-radius:0;padding:14px 10px;font-weight:400}
+#shops button[aria-pressed=true]{background:#eef6ff;color:var(--ink);box-shadow:inset 3px 0 var(--blue)}
+#shops small{display:block;color:var(--mut)}#shops span:last-child{white-space:nowrap;text-align:right}
+#sort button{padding:6px 12px;font-size:.85rem}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+<div class="wrap">
+<nav><span class="brand">Safora</span><button id="swap">Open shop view</button></nav>
+<h1>Skip the wait at the wash.</h1>
+<p>Book your car or bike wash, watch the queue, and arrive when it’s your turn.</p>
+</div>
+<div id="drops" aria-hidden="true"></div>
+<svg class="wave back" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 35Q150 0 300 35T600 35T900 35T1200 35V70H0Z"/></svg>
+<svg class="wave" viewBox="0 0 1200 70" preserveAspectRatio="none" aria-hidden="true"><path d="M0 40Q150 70 300 40T600 40T900 40T1200 40V70H0Z"/></svg>
+</header>
+<main class="grid">
+<section class="card" id="near" style="grid-column:1/-1">
+<h2>Choose a shop</h2>
+<div class="row" id="sort"></div>
+<div class="grid" id="shops"></div>
+<p class="mut">Sample shops and distances. Rates shown are for the vehicle you pick below.</p>
+</section>
+<section class="card" id="book">
+<h2>Book a wash</h2>
+<p class="mut" id="picked"></p>
+<div class="row" id="vehicle"></div>
+<div class="row" id="service"></div>
+<p><span class="big" id="price"></span> <span class="mut">pay at the shop</span></p>
+<p id="eta" class="mut"></p>
+<button class="go" id="join">Get my token</button>
+<p id="msg" role="status"></p>
+</section>
+<section class="card" id="walk" hidden>
+<h2>Add a walk-in</h2>
+<p class="mut">For customers who arrive without booking.</p>
+<div class="row"><button data-w="0">Bike</button><button data-w="1">Hatchback</button><button data-w="2">Sedan</button><button data-w="3">SUV</button></div>
+</section>
+<section class="card">
+<h2>Live queue</h2>
+<p class="mut">Sample shop with 2 washing bays</p>
+<ul id="queue"></ul>
+</section>
+</main>
+<script>
+const V=['Bike','Hatchback','Sedan','SUV'],S=['Normal wash','Premium wash'];
+const P=[[80,150],[250,450],[300,550],[400,700]],D=[[15,25],[25,45],[30,50],[40,60]];
+let v=1,s=0,n=4,shop=false;
+let q=[{t:'A-01',v:2,m:30,left:12,on:true},{t:'W-02',v:0,m:15,left:9,on:true},{t:'W-03',v:3,m:40,left:40}];
+const $=id=>document.getElementById(id);
+const SH=[{n:'Sample Shine Point',km:1.8,k:1,q},{n:'Sample Aqua Bay',km:0.7,k:1.2,q:[{t:'A-01',v:1,m:25,left:10,on:true}]},{n:'Sample Quick Foam',km:3.1,k:.8,q:[{t:'W-01',v:3,m:60,left:50,on:true},{t:'W-02',v:2,m:50,left:35,on:true},{t:'A-03',v:1,m:25,left:25}]}];
+let h=0,o=0;
+const price=(sh,i)=>Math.round(P[v][i]*sh.k/10)*10;
+function shops(){
+chips('sort',['Nearest','Cheapest','Shortest wait'],o,i=>o=i);
+const key=[x=>x.km,x=>x.k,x=>wait(x.q)][o];
+$('shops').replaceChildren(...[...SH].sort((a,b)=>key(a)-key(b)).map(x=>{const b=document.createElement('button'),i=SH.indexOf(x),w=wait(x.q);
+b.setAttribute('aria-pressed',i===h);
+b.innerHTML=`<span><b>${x.n}</b><small>${x.km} km, ${w?'about '+w+' min wait':'free now'}</small></span><span><b>₹${price(x,0)}</b><small>${v?'normal wash':'bike wash'}</small></span>`;
+b.onclick=()=>{h=i;q=x.q;$('msg').textContent='';draw()};return b}))}
+function wait(list=q){const bays=[0,0];list.forEach(c=>{const i=bays[0]<=bays[1]?0:1;bays[i]+=c.left});return Math.min(...bays)}
+function chips(id,list,sel,set){$(id).replaceChildren(...list.map((x,i)=>{const b=document.createElement('button');b.textContent=x;b.setAttribute('aria-pressed',i===sel);b.onclick=()=>{set(i);draw()};return b}))}
+function draw(){
+const bike=v===0;if(bike)s=0;
+chips('vehicle',V,v,i=>v=i);chips('service',bike?['Bike wash']:S,s,i=>s=i);
+$('price').textContent='₹'+price(SH[h],s);shops();
+const w=wait();$('picked').textContent='At '+SH[h].n;
+$('eta').textContent=w?`Your turn in about ${w}–${w+10} min. The wash takes ${D[v][s]} min.`:`A bay is free now. The wash takes ${D[v][s]} min.`;
+$('queue').replaceChildren(...q.map((c,i)=>{const li=document.createElement('li');li.style.animationDelay=i*60+'ms';
+li.innerHTML=`<div class="line"><span><b>${c.t}</b> ${V[c.v]}</span><span class="mut">${c.on?c.left+' min left':'Waiting'}</span></div>`;
+if(c.on)li.insertAdjacentHTML('beforeend',`<div class="bar"><i style="width:${Math.max(8,100-c.left/c.m*100)}%"></i></div>`);
+if(shop){const b=document.createElement('button');b.textContent=c.on?'Mark done':'Start wash';b.disabled=!c.on&&q.filter(x=>x.on).length>=2;b.style.marginTop='8px';b.onclick=()=>{if(c.on)q.splice(q.indexOf(c),1);else c.on=true;draw()};li.append(b)}
+return li}));
+if(!q.length)$('queue').innerHTML='<li>No one is waiting. New tokens appear here.</li>';
+}
+function add(prefix,veh,m){const t=prefix+'-'+String(n++).padStart(2,'0');q.push({t,v:veh,m,left:m});draw();return t}
+$('join').onclick=()=>{const t=add('A',v,D[v][s]);$('msg').textContent=`Token ${t} is yours. Watch it in the live queue.`};
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>add('W',+b.dataset.w,D[+b.dataset.w][0]));
+$('swap').onclick=()=>{shop=!shop;$('book').hidden=shop;$('near').hidden=shop;$('walk').hidden=!shop;$('swap').textContent=shop?'Open customer view':'Open shop view';draw()};
+for(let i=0;i<12;i++){const d=document.createElement('span');d.className='drop';const z=6+i*5%18;d.style.cssText=`left:${(i*37+8)%96}%;width:${z}px;height:${z}px;animation-delay:${i*.6}s`;$('drops').append(d)}
+draw();
+</script>
+</body>
+</html>
