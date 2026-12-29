@@ -13,4 +13,5 @@ public interface ShopDocumentRepository extends JpaRepository<ShopDocument, UUID
     long countByShopId(UUID shopId);
     long countByShopIdAndKind(UUID shopId, DocumentKind kind);
     boolean existsByShopIdAndKind(UUID shopId, DocumentKind kind);
+    boolean existsByImagekitFileId(String imagekitFileId);
 }

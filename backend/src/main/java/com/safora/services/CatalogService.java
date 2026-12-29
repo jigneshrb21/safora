@@ -3,6 +3,7 @@ package com.safora.services;
 import com.safora.common.ApiException;
 import com.safora.shops.Shop;
 import com.safora.shops.ShopRepository;
+import com.safora.shops.ShopStatus;
 import com.safora.shops.ShopType;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -64,7 +65,7 @@ public class CatalogService {
     @Transactional
     public ServiceDtos.ServiceResponse updateService(UUID ownerId, UUID shopId, UUID serviceId,
                                                      ServiceDtos.UpdateServiceRequest request) {
-        Shop shop = requireOwnedShop(shopId, ownerId);
+        Shop shop = requireOwnedShopForUpdate(shopId, ownerId);
         ServiceEntity entity = serviceRepository.findByIdAndShopId(serviceId, shopId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Service not found."));
 
@@ -81,6 +82,9 @@ public class CatalogService {
                 .map(p -> new ServicePrice(serviceId, p.vehicleType(), p.pricePaise(), p.durationMin(), now))
                 .toList();
         servicePriceRepository.saveAll(prices);
+        servicePriceRepository.flush();
+
+        assertMandatoryRatesPreservedIfLive(shop);
 
         return new ServiceDtos.ServiceResponse(
                 entity.getId(), entity.getName(), entity.getType(), entity.getDescription(), entity.isActive(),
@@ -90,11 +94,21 @@ public class CatalogService {
 
     @Transactional
     public void deactivateService(UUID ownerId, UUID shopId, UUID serviceId) {
-        requireOwnedShop(shopId, ownerId);
+        Shop shop = requireOwnedShopForUpdate(shopId, ownerId);
         ServiceEntity entity = serviceRepository.findByIdAndShopId(serviceId, shopId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Service not found."));
         entity.deactivate(Instant.now());
-        serviceRepository.save(entity);
+        serviceRepository.saveAndFlush(entity);
+
+        assertMandatoryRatesPreservedIfLive(shop);
+    }
+
+    private void assertMandatoryRatesPreservedIfLive(Shop shop) {
+        if ((shop.getStatus() == ShopStatus.APPROVED || shop.getStatus() == ShopStatus.SUSPENDED)
+                && !hasMandatoryRates(shop.getId(), shop.getShopType())) {
+            throw new ApiException(HttpStatus.CONFLICT, "MANDATORY_RATES_REQUIRED",
+                    "Cannot remove mandatory rates for an " + shop.getStatus() + " shop.");
+        }
     }
 
     @Transactional(readOnly = true)
@@ -182,6 +196,15 @@ public class CatalogService {
 
     private Shop requireOwnedShop(UUID shopId, UUID ownerId) {
         Shop shop = shopRepository.findById(shopId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Shop not found."));
+        if (!shop.getOwnerId().equals(ownerId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not own this shop.");
+        }
+        return shop;
+    }
+
+    private Shop requireOwnedShopForUpdate(UUID shopId, UUID ownerId) {
+        Shop shop = shopRepository.findByIdForUpdate(shopId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Shop not found."));
         if (!shop.getOwnerId().equals(ownerId)) {
             throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not own this shop.");

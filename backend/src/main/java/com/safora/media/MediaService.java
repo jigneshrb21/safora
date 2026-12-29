@@ -114,7 +114,8 @@ public class MediaService {
 
     @Transactional
     public MediaDtos.PhotoResponse registerPhoto(UUID ownerId, UUID shopId, MediaDtos.RegisterPhotoRequest request) {
-        requireOwnedShop(shopId, ownerId);
+        requireOwnedShopForUpdate(shopId, ownerId);
+        assertFileNotAlreadyAttached(request.imagekitFileId());
 
         String expectedPrefix = photoFolder(shopId) + "/";
         MediaStorage.FileDetails details = verifyOrReject(
@@ -180,6 +181,7 @@ public class MediaService {
                                                                MediaDtos.RegisterDocumentRequest request,
                                                                String ipAddress) {
         Shop shop = requireOwnedShopForUpdate(shopId, ownerId);
+        assertFileNotAlreadyAttached(request.imagekitFileId());
 
         String expectedPrefix = documentFolder(shopId) + "/";
         MediaStorage.FileDetails details = verifyOrReject(
@@ -259,6 +261,14 @@ public class MediaService {
         MediaStorage.SignedUrl signed = mediaStorage.createSignedUrl(
                 document.getFilePath(), properties.imagekitSignedUrlTtlSeconds());
         return new MediaDtos.SignedUrlResponse(signed.url(), signed.expiresInSeconds());
+    }
+
+    private void assertFileNotAlreadyAttached(String imagekitFileId) {
+        if (photoRepository.existsByImagekitFileId(imagekitFileId)
+                || documentRepository.existsByImagekitFileId(imagekitFileId)) {
+            throw new ApiException(HttpStatus.CONFLICT, "MEDIA_ALREADY_ATTACHED",
+                    "This ImageKit file is already attached.");
+        }
     }
 
     private MediaStorage.FileDetails verifyOrReject(String fileId, String expectedPrefix,

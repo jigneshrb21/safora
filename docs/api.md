@@ -40,7 +40,7 @@ All error responses use one JSON shape:
 | `401` | `UNAUTHENTICATED`, `INVALID_CREDENTIALS`, `INVALID_TOKEN`, `INVALID_TOTP`, `INVALID_OTP` | Not signed in or invalid credentials/token |
 | `403` | `FORBIDDEN`, `ACCOUNT_SUSPENDED`, `PASSWORD_CHANGE_REQUIRED`, `ONLINE_BOOKING_PAUSED`, `SHOP_CLOSED` | Authenticated but not permitted |
 | `404` | `NOT_FOUND` | Resource does not exist (or hidden for privacy) |
-| `409` | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `SLOT_FULL`, `PENDING_REQUEST_EXISTS`, `NO_FREE_BAY`, `BAY_REDUCTION_CONFLICT`, `INVALID_STATUS_TRANSITION`, `TOKEN_ALREADY_USED` | Slot full, pending QR request exists, no free bay, bay reduction conflict, wrong status, duplicate unique key |
+| `409` | `CONFLICT`, `DUPLICATE_EMAIL`, `DUPLICATE_PHONE`, `SLOT_FULL`, `PENDING_REQUEST_EXISTS`, `NO_FREE_BAY`, `BAY_REDUCTION_CONFLICT`, `MANDATORY_RATES_REQUIRED`, `MEDIA_ALREADY_ATTACHED`, `MEDIA_LIMIT_EXCEEDED`, `REQUIRED_MEDIA_CANNOT_DELETE`, `INVALID_STATUS_TRANSITION`, `TOKEN_ALREADY_USED` | Slot full, pending QR request exists, no free bay, bay reduction conflict, mandatory rates removal, media already attached/limit/required, wrong status, duplicate unique key |
 | `429` | `ACCOUNT_LOCKED`, `RATE_LIMITED`, `START_CODE_LOCKED` | Too many attempts / rate limited / account locked |
 
 *(Use only `429` for rate limits, repeated start-code tries, and login lockouts.)*
@@ -296,10 +296,10 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `400 INVALID_FILE` (disallowed MIME type or size > 5 MB), `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `429 RATE_LIMITED`, `503 MEDIA_NOT_CONFIGURED`.
 
 ### `POST /shops/{id}/photos`
-- **Role:** `OWNER` (owner of shop only). Verifies the uploaded file server-side via ImageKit Get File Details API (`filePath` inside `/shops/{id}/photos/`, allowed MIME, size `<= 5 MB`, `isPrivateFile == false`). If verification fails and the file is inside this shop's own folder, deletes it from ImageKit; never deletes or attaches another shop's file. Replacing `FRONT` replaces the previous `FRONT` record.
+- **Role:** `OWNER` (owner of shop only). Locks the shop row and checks first whether `imagekitFileId` is already attached (returns `409 MEDIA_ALREADY_ATTACHED` without deleting from storage). Verifies the uploaded file server-side via ImageKit Get File Details API (`filePath` inside `/shops/{id}/photos/`, allowed MIME, size `<= 5 MB`, `isPrivateFile == false`). If verification fails and the file is inside this shop's own folder, deletes it from ImageKit; never deletes or attaches another shop's file. Replacing `FRONT` replaces the previous `FRONT` record.
 - **Request:** `{ "kind": "FRONT", "imagekitFileId": "...", "sortOrder": 0 }`
 - **Response `201 Created`:** Saved photo record (`id`, `kind`, `imagekitFileId`, `filePath`, `url`, `mimeType`, `sizeBytes`, `sortOrder`).
-- **Errors:** `400 INVALID_FILE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `503 MEDIA_NOT_CONFIGURED`.
+- **Errors:** `400 INVALID_FILE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_ALREADY_ATTACHED` / `MEDIA_LIMIT_EXCEEDED`, `503 MEDIA_NOT_CONFIGURED`.
 
 ### `DELETE /shops/{id}/photos/{photoId}`
 - **Role:** `OWNER` (owner of shop only). Removes the photo record and deletes the ImageKit asset. Cannot delete the `FRONT` photo of an `APPROVED` shop (replace via `POST /shops/{id}/photos` instead).
@@ -311,10 +311,10 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Response `200 OK`:** `{ "items": [{ "id": "uuid", "kind": "ADDRESS_PROOF", "mimeType": "application/pdf", "sizeBytes": 350000, "createdAt": "..." }] }`.
 
 ### `POST /shops/{id}/documents`
-- **Role:** `OWNER` (owner of shop only). Verifies the uploaded file server-side via ImageKit Get File Details API (`filePath` inside `/shops/{id}/documents/`, allowed MIME, size `<= 5 MB`, **`isPrivateFile == true`**). If verification fails and the file is inside this shop's own folder, deletes it; never deletes or attaches another shop's file. Replacing `ADDRESS_PROOF` on an `APPROVED` shop resets status to **`PENDING`** and logs `SHOP_REAPPROVAL_REQUIRED` in `audit_log`. **No Aadhaar numbers accepted or stored.**
+- **Role:** `OWNER` (owner of shop only). Locks the shop row and checks first whether `imagekitFileId` is already attached (returns `409 MEDIA_ALREADY_ATTACHED` without deleting from storage). Verifies the uploaded file server-side via ImageKit Get File Details API (`filePath` inside `/shops/{id}/documents/`, allowed MIME, size `<= 5 MB`, **`isPrivateFile == true`**). If verification fails and the file is inside this shop's own folder, deletes it; never deletes or attaches another shop's file. Replacing `ADDRESS_PROOF` on an `APPROVED` shop resets status to **`PENDING`** and logs `SHOP_REAPPROVAL_REQUIRED` in `audit_log`. **No Aadhaar numbers accepted or stored.**
 - **Request:** `{ "kind": "ADDRESS_PROOF", "imagekitFileId": "..." }`
 - **Response `201 Created`:** `{ "id": "uuid", "kind": "ADDRESS_PROOF", "mimeType": "application/pdf", "sizeBytes": 350000, "createdAt": "..." }` *(no public URL returned)*.
-- **Errors:** `400 INVALID_FILE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_LIMIT_EXCEEDED`, `503 MEDIA_NOT_CONFIGURED`.
+- **Errors:** `400 INVALID_FILE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MEDIA_ALREADY_ATTACHED` / `MEDIA_LIMIT_EXCEEDED`, `503 MEDIA_NOT_CONFIGURED`.
 
 ### `GET /shops/{id}/documents/{docId}/url`
 - **Role:** `OWNER` (owner of shop only). Generates a short-lived signed ImageKit URL (`ik-t`, `ik-s`) for viewing a private document.
@@ -349,14 +349,14 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `400 INVALID_VEHICLE_SERVICE` / `VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 CONFLICT`.
 
 ### `PUT /shops/{id}/services/{serviceId}`
-- **Role:** `OWNER` (owner of shop only). Updates name, description, active state, and prices. Price changes apply only to **new** bookings.
+- **Role:** `OWNER` (owner of shop only). Locks the shop row. Updates name, description, active state, and prices. Price changes apply only to **new** bookings. For `APPROVED` and `SUSPENDED` shops, rejects any update that would leave mandatory rates incomplete (`409 MANDATORY_RATES_REQUIRED`).
 - **Response `200 OK`:** Updated service.
-- **Errors:** `400 INVALID_VEHICLE_SERVICE`, `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Errors:** `400 INVALID_VEHICLE_SERVICE`, `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MANDATORY_RATES_REQUIRED`.
 
 ### `DELETE /shops/{id}/services/{serviceId}`
-- **Role:** `OWNER` (owner of shop only). Soft-deactivates (`active = false`) so existing booking FKs remain intact.
+- **Role:** `OWNER` (owner of shop only). Locks the shop row. Soft-deactivates (`active = false`) so existing booking FKs remain intact. For `APPROVED` and `SUSPENDED` shops, rejects deactivation that would leave mandatory rates incomplete (`409 MANDATORY_RATES_REQUIRED`).
 - **Response `204 No Content`**
-- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`.
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 MANDATORY_RATES_REQUIRED`.
 
 ### `GET /shops/{id}/staff`
 - **Role:** `OWNER` (owner of shop only).

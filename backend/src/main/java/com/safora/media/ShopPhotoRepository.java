@@ -14,4 +14,5 @@ public interface ShopPhotoRepository extends JpaRepository<ShopPhoto, UUID> {
     Optional<ShopPhoto> findByShopIdAndKind(UUID shopId, PhotoKind kind);
     long countByShopId(UUID shopId);
     boolean existsByShopIdAndKind(UUID shopId, PhotoKind kind);
+    boolean existsByImagekitFileId(String imagekitFileId);
 }

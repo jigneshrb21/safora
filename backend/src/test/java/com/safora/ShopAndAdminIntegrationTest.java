@@ -34,13 +34,20 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -359,6 +366,149 @@ class ShopAndAdminIntegrationTest {
         List<AuditLog> audits = auditLogRepository.findByTargetUserIdOrderByCreatedAtDesc(admin.getId());
         assertThat(audits).extracting(AuditLog::getAction).contains(AuditAction.ADMIN_PASSWORD_RESET);
         assertThat(audits.toString()).doesNotContain("NewAdminPass9!");
+    }
+
+    @Test
+    void mandatoryRatesProtectedForApprovedAndSuspendedShops() throws Exception {
+        String ownerToken = registerAndGetToken("OwnerMR", "9830000001", "omr@example.com", "OWNER");
+        String adminToken = createAndLoginAdmin("9830000002", "admmr@safora.in", "AdminPass123!");
+
+        String shopId = extractJson(post("/api/v1/shops", """
+                {"name":"Rate Guard","phone":"9830000010","address":"1 Main St","city":"Pune","pinCode":"411003","latitude":18.52,"longitude":73.85,"bays":2,"shopType":"CAR"}
+                """, bearer(ownerToken)).body(), "id");
+
+        fakeStorage.putFile("mr-front", "/shops/" + shopId + "/photos/f.jpg", "https://ik.fake/f.jpg", "image/jpeg", 50_000, false);
+        post("/api/v1/shops/" + shopId + "/photos", "{\"kind\":\"FRONT\",\"imagekitFileId\":\"mr-front\"}", bearer(ownerToken));
+        fakeStorage.putFile("mr-doc", "/shops/" + shopId + "/documents/d.pdf", "https://ik.fake/d.pdf", "application/pdf", 50_000, true);
+        post("/api/v1/shops/" + shopId + "/documents", "{\"kind\":\"ADDRESS_PROOF\",\"imagekitFileId\":\"mr-doc\"}", bearer(ownerToken));
+
+        String normalId = extractJson(post("/api/v1/shops/" + shopId + "/services", """
+                {"name":"Normal","type":"CAR_NORMAL","prices":[
+                  {"vehicleType":"HATCHBACK","pricePaise":25000,"durationMin":25},
+                  {"vehicleType":"SEDAN","pricePaise":30000,"durationMin":30},
+                  {"vehicleType":"SUV","pricePaise":40000,"durationMin":40}
+                ]}
+                """, bearer(ownerToken)).body(), "id");
+        String premiumId = extractJson(post("/api/v1/shops/" + shopId + "/services", """
+                {"name":"Premium","type":"CAR_PREMIUM","prices":[
+                  {"vehicleType":"HATCHBACK","pricePaise":45000,"durationMin":45},
+                  {"vehicleType":"SEDAN","pricePaise":55000,"durationMin":50},
+                  {"vehicleType":"SUV","pricePaise":70000,"durationMin":60}
+                ]}
+                """, bearer(ownerToken)).body(), "id");
+
+        // Approve shop
+        assertThat(post("/api/v1/admin/shops/" + shopId + "/decision",
+                "{\"decision\":\"APPROVED\"}", bearer(adminToken)).statusCode()).isEqualTo(200);
+
+        // APPROVED: deactivating CAR_NORMAL or dropping SUV price -> 409 MANDATORY_RATES_REQUIRED
+        HttpResponse<String> delNormal = delete("/api/v1/shops/" + shopId + "/services/" + normalId, bearer(ownerToken));
+        assertThat(delNormal.statusCode()).isEqualTo(409);
+        assertThat(delNormal.body()).contains("MANDATORY_RATES_REQUIRED");
+
+        HttpResponse<String> dropSuv = put("/api/v1/shops/" + shopId + "/services/" + normalId, """
+                {"name":"Normal","prices":[
+                  {"vehicleType":"HATCHBACK","pricePaise":25000,"durationMin":25},
+                  {"vehicleType":"SEDAN","pricePaise":30000,"durationMin":30}
+                ]}
+                """, bearer(ownerToken));
+        assertThat(dropSuv.statusCode()).isEqualTo(409);
+        assertThat(dropSuv.body()).contains("MANDATORY_RATES_REQUIRED");
+
+        // Suspend shop -> still protected (409)
+        assertThat(post("/api/v1/admin/shops/" + shopId + "/decision",
+                "{\"decision\":\"SUSPENDED\",\"reason\":\"Check\"}", bearer(adminToken)).statusCode()).isEqualTo(200);
+        assertThat(delete("/api/v1/shops/" + shopId + "/services/" + premiumId, bearer(ownerToken)).statusCode())
+                .isEqualTo(409);
+
+        // Updating price while keeping all 3 car types IS allowed
+        assertThat(put("/api/v1/shops/" + shopId + "/services/" + normalId, """
+                {"name":"Normal Updated","prices":[
+                  {"vehicleType":"HATCHBACK","pricePaise":27000,"durationMin":25},
+                  {"vehicleType":"SEDAN","pricePaise":32000,"durationMin":30},
+                  {"vehicleType":"SUV","pricePaise":42000,"durationMin":40}
+                ]}
+                """, bearer(ownerToken)).statusCode()).isEqualTo(200);
+
+        // Verify SUV price was preserved after rolled-back drop attempt
+        Integer suvCount = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM service_prices WHERE service_id = ?::uuid AND vehicle_type = 'SUV'",
+                Integer.class, normalId);
+        assertThat(suvCount).isEqualTo(1);
+    }
+
+    @Test
+    void duplicateImageKitFileRejectedWithoutDeletingAndPhotoCapEnforcedConcurrently() throws Exception {
+        String ownerToken = registerAndGetToken("OwnerCap", "9840000001", "ocap@example.com", "OWNER");
+        String shopId = extractJson(post("/api/v1/shops", """
+                {"name":"Cap Shop","phone":"9840000010","address":"2 Main St","city":"Pune","pinCode":"411004","latitude":18.52,"longitude":73.85,"bays":2,"shopType":"BIKE"}
+                """, bearer(ownerToken)).body(), "id");
+
+        // Upload and register 9 photos (leaving 1 slot before cap of 10)
+        fakeStorage.putFile("cap-front", "/shops/" + shopId + "/photos/0.jpg", "https://ik.fake/0.jpg", "image/jpeg", 10_000, false);
+        assertThat(post("/api/v1/shops/" + shopId + "/photos",
+                "{\"kind\":\"FRONT\",\"imagekitFileId\":\"cap-front\"}", bearer(ownerToken)).statusCode()).isEqualTo(201);
+
+        // Re-attaching an already-attached fileId returns 409 AND never deletes it from storage
+        HttpResponse<String> dupPhoto = post("/api/v1/shops/" + shopId + "/photos",
+                "{\"kind\":\"GALLERY\",\"imagekitFileId\":\"cap-front\"}", bearer(ownerToken));
+        assertThat(dupPhoto.statusCode()).isEqualTo(409);
+        assertThat(dupPhoto.body()).contains("MEDIA_ALREADY_ATTACHED");
+        assertThat(fakeStorage.deletedIds).doesNotContain("cap-front");
+        assertThat(fakeStorage.files).containsKey("cap-front");
+
+        // Same check for document registration reusing an attached photo fileId
+        HttpResponse<String> dupDoc = post("/api/v1/shops/" + shopId + "/documents",
+                "{\"kind\":\"ADDRESS_PROOF\",\"imagekitFileId\":\"cap-front\"}", bearer(ownerToken));
+        assertThat(dupDoc.statusCode()).isEqualTo(409);
+        assertThat(dupDoc.body()).contains("MEDIA_ALREADY_ATTACHED");
+        assertThat(fakeStorage.deletedIds).doesNotContain("cap-front");
+
+        for (int i = 1; i <= 8; i++) {
+            String fid = "cap-g-" + i;
+            fakeStorage.putFile(fid, "/shops/" + shopId + "/photos/" + i + ".jpg",
+                    "https://ik.fake/" + i + ".jpg", "image/jpeg", 10_000, false);
+            assertThat(post("/api/v1/shops/" + shopId + "/photos",
+                    "{\"kind\":\"GALLERY\",\"imagekitFileId\":\"" + fid + "\"}", bearer(ownerToken)).statusCode())
+                    .isEqualTo(201);
+        }
+
+        // Now at 9 photos; fire 2 parallel uploads -> exactly 1 succeeds (201), 1 fails (409 MEDIA_LIMIT_EXCEEDED)
+        String raceA = "cap-race-a";
+        String raceB = "cap-race-b";
+        fakeStorage.putFile(raceA, "/shops/" + shopId + "/photos/raceA.jpg", "https://ik.fake/a.jpg", "image/jpeg", 10_000, false);
+        fakeStorage.putFile(raceB, "/shops/" + shopId + "/photos/raceB.jpg", "https://ik.fake/b.jpg", "image/jpeg", 10_000, false);
+
+        List<String> raceIds = List.of(raceA, raceB);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+        List<Integer> statuses = new ArrayList<>();
+        try {
+            List<Future<Integer>> futures = new ArrayList<>();
+            for (String fid : raceIds) {
+                futures.add(executor.submit((Callable<Integer>) () -> {
+                    ready.countDown();
+                    start.await(5, TimeUnit.SECONDS);
+                    return post("/api/v1/shops/" + shopId + "/photos",
+                            "{\"kind\":\"GALLERY\",\"imagekitFileId\":\"" + fid + "\"}", bearer(ownerToken)).statusCode();
+                }));
+            }
+            assertThat(ready.await(5, TimeUnit.SECONDS)).isTrue();
+            start.countDown();
+            for (Future<Integer> f : futures) {
+                statuses.add(f.get(15, TimeUnit.SECONDS));
+            }
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(statuses.stream().filter(s -> s == 201).count()).isEqualTo(1);
+        assertThat(statuses.stream().filter(s -> s == 409).count()).isEqualTo(1);
+
+        Integer totalPhotos = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM shop_photos WHERE shop_id = ?::uuid", Integer.class, shopId);
+        assertThat(totalPhotos).isEqualTo(10);
     }
 
     @TestConfiguration
