@@ -5,7 +5,7 @@ PostgreSQL (Neon) schema managed with Flyway migrations. Aligned with [blueprint
 ## Global Conventions
 - **Primary keys:** `UUID` (`gen_random_uuid()` via `pgcrypto` or application-generated UUIDv7/v4).
 - **Timestamps:** `TIMESTAMPTZ` stored in UTC; converted to IST (`Asia/Kolkata`) at presentation and for daily token counters.
-- **Mutable vs. append-only:** All mutable tables have `created_at` and `updated_at`. Append-only tables (`booking_events`, `approvals`) have `created_at` only and no `updated_at`.
+- **Mutable vs. append-only:** All mutable tables have `created_at` and `updated_at`. Append-only tables (`booking_events`, `approvals`, `audit_log`) have `created_at` only and no `updated_at`.
 - **Money:** `BIGINT` or `INTEGER` stored in **paise** (INR × 100). All prices are **GST-inclusive** in v1.
 - **Enums:** Enforced via `TEXT` + `CHECK` constraints (easier to evolve with Flyway than PostgreSQL `ENUM` types).
 - **Account deletion:** Users are soft-deleted (`status = 'DELETED'`) and PII is anonymized; `bookings` history is retained.
@@ -31,6 +31,7 @@ PostgreSQL (Neon) schema managed with Flyway migrations. Aligned with [blueprint
 | `booking_events.event_type` | `CREATED`, `STATUS_CHANGE`, `AUTO_REJECTED`, `START_CODE_BYPASSED`, `VEHICLE_CORRECTED` |
 | `approvals.decision` | `APPROVED`, `REJECTED`, `SUSPENDED`, `REINSTATED` |
 | `device_tokens.platform` | `ANDROID`, `IOS`, `WEB` |
+| `audit_log.action` | `STAFF_CREATED`, `STAFF_PASSWORD_RESET`, `STAFF_DEACTIVATED`, `STAFF_REACTIVATED`, `ADMIN_CREATED`, `ADMIN_MFA_SETUP`, `ADMIN_MFA_RESET` |
 
 ---
 
@@ -48,6 +49,10 @@ erDiagram
     users ||--o{ approvals : decides
     users ||--o{ shop_fees : records
     users ||--o{ device_tokens : registers
+    users ||--o{ audit_log : acts_in
+    users ||--o{ audit_log : targeted_by
+
+    shops ||--o{ audit_log : scoped_to
 
     shops ||--o{ shop_staff : employs
     shops ||--o{ shop_hours : schedules
@@ -587,6 +592,34 @@ Expo push notification tokens per user device.
 
 ---
 
+### 19. `audit_log` *(append-only — no `updated_at`)*
+Immutable security audit trail for staff account changes, admin creation, and admin MFA setup/reset. **Never store passwords, OTPs, tokens, or TOTP secrets in `metadata`.**
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | `UUID` | NO | `gen_random_uuid()` | Primary key |
+| `actor_id` | `UUID` | YES | — | FK → `users(id)` (`NULL` for server CLI/system actions) |
+| `action` | `TEXT` | NO | — | `STAFF_CREATED`, `STAFF_PASSWORD_RESET`, `STAFF_DEACTIVATED`, `STAFF_REACTIVATED`, `ADMIN_CREATED`, `ADMIN_MFA_SETUP`, `ADMIN_MFA_RESET` |
+| `target_user_id` | `UUID` | YES | — | FK → `users(id)` |
+| `shop_id` | `UUID` | YES | — | FK → `shops(id)` (nullable until Phase 4 shop wiring) |
+| `metadata` | `JSONB` | YES | — | Non-secret structured context |
+| `ip_address` | `TEXT` | YES | — | Resolved client IP (nullable for CLI) |
+| `created_at` | `TIMESTAMPTZ` | NO | `now()` | UTC (immutable) |
+
+- **Constraints:**
+  - `PK (id)`
+  - `FK (actor_id) REFERENCES users(id) ON DELETE SET NULL`
+  - `FK (target_user_id) REFERENCES users(id) ON DELETE SET NULL`
+  - `FK (shop_id) REFERENCES shops(id) ON DELETE SET NULL`
+  - `CHECK (action IN ('STAFF_CREATED', 'STAFF_PASSWORD_RESET', 'STAFF_DEACTIVATED', 'STAFF_REACTIVATED', 'ADMIN_CREATED', 'ADMIN_MFA_SETUP', 'ADMIN_MFA_RESET'))`
+  - No `updated_at` column.
+- **Indexes:**
+  - `idx_audit_log_target_user`: `(target_user_id, created_at DESC)`
+  - `idx_audit_log_action_created`: `(action, created_at DESC)`
+  - `idx_audit_log_actor`: `(actor_id, created_at DESC) WHERE actor_id IS NOT NULL`
+
+---
+
 ## Concurrency & Integrity Notes
 
 ### Capacity Check & Booking Creation
@@ -615,3 +648,4 @@ Inside one transaction:
 - `V1__auth_and_users.sql` (`users`, `refresh_tokens`, `otp_challenges`, `user_mfa`, `device_tokens`)
 - `V2__shops_and_catalog.sql` (`shops`, `shop_staff`, `shop_hours`, `shop_photos`, `shop_documents`, `services`, `service_prices`, `approvals`, `shop_fees`)
 - `V3__vehicles_and_bookings.sql` (`vehicles`, `shop_daily_counters`, `bookings`, `booking_events`)
+- `V4__audit_log.sql` (`audit_log`)

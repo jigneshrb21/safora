@@ -1,5 +1,7 @@
 server:
   port: ${SERVER_PORT:8080}
+  # Never blindly trust leftmost X-Forwarded-For; ClientIpResolver handles Render & Cloudflare proxy headers explicitly.
+  forward-headers-strategy: none
 
 spring:
   application:
@@ -23,3 +25,18 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration
+
+safora:
+  # Defaults to prod so dummy OTP fails closed if APP_ENV is not explicitly set to non-prod.
+  app-env: ${APP_ENV:prod}
+  jwt-secret: ${JWT_SECRET}
+  jwt-access-ttl-seconds: ${JWT_ACCESS_TTL_SECONDS:900}
+  refresh-token-ttl-days: ${REFRESH_TOKEN_TTL_DAYS:30}
+  mfa-encryption-key: ${MFA_ENCRYPTION_KEY}
+  allowed-origin: ${ALLOWED_ORIGIN:}
+  cookie-secure: ${COOKIE_SECURE:true}
+  proxy-shared-secret: ${PROXY_SHARED_SECRET:}
+  otp-provider: ${OTP_PROVIDER:disabled}
+  otp-ttl-seconds: ${OTP_TTL_SECONDS:300}
+  login-max-attempts: ${LOGIN_MAX_ATTEMPTS:5}
+  login-lockout-minutes: ${LOGIN_LOCKOUT_MINUTES:15}

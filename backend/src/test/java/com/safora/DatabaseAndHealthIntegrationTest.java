@@ -7,6 +7,9 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.TestPropertySource;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -15,6 +18,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.security.SecureRandom;
+import java.util.Base64;
 import java.util.List;
 import java.util.UUID;
 
@@ -23,11 +28,28 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @Testcontainers
+@TestPropertySource(properties = {
+        "safora.app-env=test",
+        "safora.otp-provider=dummy",
+        "safora.allowed-origin=https://app.safora.test",
+        "safora.cookie-secure=true"
+})
 class DatabaseAndHealthIntegrationTest {
 
     @Container
     @ServiceConnection
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
+
+    @DynamicPropertySource
+    static void registerDynamicKeys(DynamicPropertyRegistry registry) {
+        SecureRandom random = new SecureRandom();
+        byte[] jwtBytes = new byte[32];
+        byte[] mfaBytes = new byte[32];
+        random.nextBytes(jwtBytes);
+        random.nextBytes(mfaBytes);
+        registry.add("safora.jwt-secret", () -> Base64.getEncoder().encodeToString(jwtBytes));
+        registry.add("safora.mfa-encryption-key", () -> Base64.getEncoder().encodeToString(mfaBytes));
+    }
 
     @LocalServerPort
     private int port;
@@ -48,6 +70,7 @@ class DatabaseAndHealthIntegrationTest {
 
         assertThat(tables).containsExactlyInAnyOrder(
                 "approvals",
+                "audit_log",
                 "booking_events",
                 "bookings",
                 "device_tokens",
@@ -70,7 +93,7 @@ class DatabaseAndHealthIntegrationTest {
         Integer appendOnlyUpdatedAt = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM information_schema.columns " +
                         "WHERE table_schema = 'public' " +
-                        "AND table_name IN ('approvals', 'booking_events') " +
+                        "AND table_name IN ('approvals', 'booking_events', 'audit_log') " +
                         "AND column_name = 'updated_at'",
                 Integer.class
         );
@@ -88,7 +111,9 @@ class DatabaseAndHealthIntegrationTest {
                 "uq_bookings_token_daily",
                 "uq_bookings_tracking_token",
                 "uq_bookings_pending_qr_phone",
-                "idx_bookings_capacity"
+                "idx_bookings_capacity",
+                "idx_audit_log_target_user",
+                "idx_audit_log_action_created"
         );
     }
 
@@ -106,6 +131,12 @@ class DatabaseAndHealthIntegrationTest {
                 "INSERT INTO users (id, name, phone, email, password_hash, role) VALUES (?, ?, ?, NULL, ?, 'STAFF')",
                 staffId, "Staff", "9000000002", "hash"
         );
+
+        // audit_log rejects invalid action
+        assertThatThrownBy(() -> jdbcTemplate.update(
+                "INSERT INTO audit_log (action, target_user_id) VALUES ('INVALID_ACTION', ?)",
+                staffId
+        )).isInstanceOf(DataIntegrityViolationException.class);
 
         // Seed owner, shop, and service
         UUID ownerId = UUID.randomUUID();

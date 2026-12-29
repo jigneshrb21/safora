@@ -165,7 +165,7 @@ Respect reduced motion. Buttons are at least 44 px high, and status always has a
 ## Testing
 | Area | Must pass |
 |---|---|
-| Booking | Two people cannot take the last slot; online `REQUESTED` holds capacity and expires after 10 min of shop opening time (≤ `slot_start`); QR walk-in `REQUESTED` does not hold capacity until accepted and enforces 1 pending request per phone per shop |
+| Booking | Two people cannot take the last slot; online `REQUESTED` holds capacity and expires after 10 min of shop opening time (≤ `slot_start`); QR walk-in `REQUESTED` does not hold capacity until accepted and enforces 1 pending request per phone per shop; Phase 5 must test that accepting and expiring the same booking at once can never accept an expired booking |
 | Permissions | One shop or customer cannot read another's data; admin TOTP and forced staff password change enforced |
 | Statuses | Invalid changes are refused; `/start` on `ACCEPTED` records arrival + start; `NO_SHOW` only from `ACCEPTED` |
 | Wait time | Correct with 1, 2 and 3 bays and booked slots |
@@ -177,7 +177,7 @@ Respect reduced motion. Buttons are at least 44 px high, and status always has a
 | Part | Service | Settings |
 |---|---|---|
 | Database | Neon | DATABASE_URL, DATABASE_USER, DATABASE_PASSWORD |
-| Backend | Northflank | JWT_SECRET, MFA_ENCRYPTION_KEY, START_CODE_KEY, CLOUDINARY_URL, ALLOWED_ORIGIN |
+| Backend | Render (Singapore, free) | JWT_SECRET, MFA_ENCRYPTION_KEY, START_CODE_KEY, CLOUDINARY_URL, ALLOWED_ORIGIN, PROXY_SHARED_SECRET |
 | Web | Cloudflare Pages | VITE_API_BASE_URL (same-origin `/api` proxy to backend) |
 | APKs | Expo EAS | EXPO_PUBLIC_API_URL |
 

@@ -1,60 +1,105 @@
 package com.safora.config;
 
+import com.safora.auth.JwtService;
+import com.safora.common.ErrorResponseWriter;
+import com.safora.users.UserRepository;
 import jakarta.servlet.http.HttpServletResponse;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.MediaType;
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
+import org.springframework.web.cors.CorsConfiguration;
+import org.springframework.web.cors.CorsConfigurationSource;
+import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 @Configuration
 @EnableWebSecurity
+@EnableMethodSecurity
+@EnableConfigurationProperties(SaforaProperties.class)
 public class SecurityConfig {
 
     @Bean
-    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http,
+                                            JwtService jwtService,
+                                            UserRepository userRepository,
+                                            SaforaProperties properties) throws Exception {
+        var originCsrfFilter = new WebOriginCsrfFilter(properties);
+        var jwtFilter = new JwtAuthenticationFilter(jwtService, userRepository);
+        var mustChangeFilter = new MustChangePasswordFilter();
+
         return http
+                // Cookie CSRF + Origin enforcement is handled by WebOriginCsrfFilter (exempts Bearer mobile tokens).
                 .csrf(AbstractHttpConfigurer::disable)
+                .cors(cors -> cors.configurationSource(corsConfigurationSource(properties)))
                 .httpBasic(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)
                 .logout(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/health/live").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/health", "/api/v1/health/live", "/api/v1/auth/csrf").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/v1/auth/register",
+                                "/api/v1/auth/login",
+                                "/api/v1/auth/admin/verify-totp",
+                                "/api/v1/auth/refresh",
+                                "/api/v1/auth/logout",
+                                "/api/v1/auth/otp/request",
+                                "/api/v1/auth/otp/verify"
+                        ).permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/change-password").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/api/v1/users/me").authenticated()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/users/me").authenticated()
                         .anyRequest().denyAll()
                 )
                 .exceptionHandling(ex -> ex
                         .authenticationEntryPoint((request, response, authException) ->
-                                writeError(response, HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHENTICATED", "Authentication is required."))
+                                ErrorResponseWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED,
+                                        "UNAUTHENTICATED", "Authentication is required."))
                         .accessDeniedHandler((request, response, accessDeniedException) ->
-                                writeError(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN", "Access is denied."))
+                                ErrorResponseWriter.write(response, HttpServletResponse.SC_FORBIDDEN,
+                                        "FORBIDDEN", "Access is denied."))
                 )
+                .addFilterBefore(originCsrfFilter, UsernamePasswordAuthenticationFilter.class)
+                .addFilterAfter(jwtFilter, WebOriginCsrfFilter.class)
+                .addFilterAfter(mustChangeFilter, JwtAuthenticationFilter.class)
                 .build();
+    }
+
+    @Bean
+    PasswordEncoder passwordEncoder() {
+        return new BCryptPasswordEncoder();
     }
 
     @Bean
     UserDetailsService userDetailsService() {
         return username -> {
-            throw new UsernameNotFoundException("Authentication is not enabled in Phase 2.");
+            throw new UsernameNotFoundException("Use JWT authentication endpoints.");
         };
     }
 
-    private static void writeError(HttpServletResponse response, int status, String code, String message)
-            throws IOException {
-        response.setStatus(status);
-        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        response.getWriter().write(
-                "{\"code\":\"" + code + "\",\"message\":\"" + message + "\",\"fields\":{}}"
-        );
+    private CorsConfigurationSource corsConfigurationSource(SaforaProperties properties) {
+        CorsConfiguration config = new CorsConfiguration();
+        if (!properties.allowedOrigin().isEmpty()) {
+            config.setAllowedOrigins(List.of(properties.allowedOrigin()));
+            config.setAllowCredentials(true);
+            config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
+            config.setAllowedHeaders(List.of("Authorization", "Content-Type", "X-XSRF-TOKEN"));
+        }
+        UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
+        source.registerCorsConfiguration("/api/v1/**", config);
+        return source;
     }
 }

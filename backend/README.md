@@ -1,17 +1,12 @@
 # Safora Backend
 
-Spring Boot 4.2.1 backend (Java 21, PostgreSQL, Flyway) — currently **Phase 2** (skeleton, schema migrations, and health endpoints only).
+Spring Boot 4.2.1 backend (Java 21, PostgreSQL, Flyway) — currently **Phase 3** (authentication, roles, TOTP admin login, revocable refresh tokens, CSRF/proxy security, and audit log). Deployed as Docker on **Render (Singapore, free)** with **Neon PostgreSQL**.
 
 ## Environment Variables
 
-Copy `.env.example` to `.env` (never commit `.env` or print its values):
+Copy `.env.example` to `.env` (never commit `.env` or print its values). Note that `APP_ENV` defaults to **`prod`** so `OTP_PROVIDER=dummy` fails closed unless explicitly set to a non-production value (`dev`, `local`, `test`).
 
-```text
-DATABASE_URL=jdbc:postgresql://<host>:5432/<db>?sslmode=require
-DATABASE_USER=<user>
-DATABASE_PASSWORD=<password>
-SERVER_PORT=8080
-```
+`START_CODE_KEY` and `CLOUDINARY_URL` are **not** required yet (Phases 5 and 4).
 
 ### Load `backend/.env` Locally (Without Printing Values)
 
@@ -35,6 +30,34 @@ set +a
 ./mvnw spring-boot:run
 ```
 
+## Admin CLI (Run Locally Against Render's Neon DB)
+
+Render's free plan does not provide a shell, so admin creation, TOTP setup, and TOTP reset are run from your computer against the same Neon database. **You must use the exact same `MFA_ENCRYPTION_KEY` configured on Render** so Render can decrypt the TOTP secret during login.
+
+Set `DATABASE_URL`, `DATABASE_USER`, `DATABASE_PASSWORD`, `JWT_SECRET`, and `MFA_ENCRYPTION_KEY` (matching Render) in your process environment, plus the CLI input variables (`ADMIN_NAME`, `ADMIN_PHONE`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`), then run without printing secrets:
+
+```powershell
+# Create a new ADMIN account + TOTP secret (prints otpauth:// URI once)
+.\mvnw.cmd -q spring-boot:run "-Dspring-boot.run.arguments=--safora.admin-cli=create-admin"
+
+# Set up or rotate TOTP for an existing admin (revokes all active sessions on reset)
+.\mvnw.cmd -q spring-boot:run "-Dspring-boot.run.arguments=--safora.admin-cli=setup-totp"
+.\mvnw.cmd -q spring-boot:run "-Dspring-boot.run.arguments=--safora.admin-cli=reset-totp"
+```
+
+*(For `setup-totp` and `reset-totp`, set `ADMIN_EMAIL` or `ADMIN_PHONE`.)* Each command writes an entry to `audit_log` with zero secrets stored and exits immediately.
+
+## Client IP Handling Behind Render & Cloudflare Pages
+
+- `server.forward-headers-strategy` is set to `none` so Tomcat never trusts spoofed leftmost `X-Forwarded-For` values.
+- If the request carries `X-Safora-Proxy-Secret` matching `PROXY_SHARED_SECRET` (constant-time check) and a valid IP in `X-Safora-Client-IP`, the backend trusts `X-Safora-Client-IP` (set by the Cloudflare Pages same-origin proxy).
+- Otherwise, the backend falls back to the **rightmost** valid IP in `X-Forwarded-For` (added by Render's edge), or `request.getRemoteAddr()` if absent.
+
+### Verifying Client IP Handling After Deploying to Render
+1. Deploy with `PROXY_SHARED_SECRET` unset first (or send a request directly to Render without the header).
+2. Send a request with a fake header `X-Forwarded-For: 203.0.113.10` and trigger the rate limit on `/api/v1/auth/login` with a non-existent identifier; confirm that changing the fake `X-Forwarded-For` value on every request **still** hits `429 RATE_LIMITED` (proving Render's rightmost IP is used, not the spoofed prefix).
+3. Repeat through the Cloudflare Pages proxy after configuring `PROXY_SHARED_SECRET` on both Cloudflare Pages and Render, ensuring the proxy overwrites `X-Safora-Client-IP` from `CF-Connecting-IP` and sets `X-Safora-Proxy-Secret`. Confirm two different spoofed `X-Forwarded-For` headers from the same caller still share one rate-limit bucket.
+
 ## Health Endpoints
 
 | Endpoint | Purpose | Queries DB? |
@@ -42,11 +65,9 @@ set +a
 | `GET /api/v1/health/live` | Lightweight liveness probe for frequent host health checks | No |
 | `GET /api/v1/health` | Readiness/health check verifying PostgreSQL connectivity | Yes (`SELECT 1`) |
 
-All other endpoints are denied by Spring Security in Phase 2 and return `{ "code", "message", "fields" }`.
-
 ## Tests
 
-Requires Docker running (uses Testcontainers PostgreSQL):
+Requires Docker running (uses Testcontainers PostgreSQL — never runs against your main Neon DB):
 
 ```bash
 ./mvnw test
@@ -54,7 +75,7 @@ Requires Docker running (uses Testcontainers PostgreSQL):
 
 ## Docker (512 MB Free-Instance Profile)
 
-Never bake `.env` into the image. Pass environment variables at runtime:
+Uses `maven:3.9-eclipse-temurin-21` with the Google Maven Central mirror (`maven-settings.xml`). Never bake `.env` into the image:
 
 ```bash
 docker build -t safora-backend:local .
