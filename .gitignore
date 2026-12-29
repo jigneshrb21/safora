@@ -27,5 +27,8 @@ Thumbs.db
 # Web / Mobile (future phases)
 node_modules/
 dist/
+*.tsbuildinfo
 .expo/
 .eas/
+
+*.tsbuildinfo

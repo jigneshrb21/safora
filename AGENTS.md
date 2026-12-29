@@ -1,8 +1,8 @@
 # AGENTS.md — Safora Project Rules
 
 ## Current Phase
-- **Active phase:** Phase 5 — Booking, queue, walk-ins.
-- Work **only** on the current phase. Do not write web/mobile UI features or jump ahead to later phases until the user explicitly advances the phase.
+- **Active phase:** Phase 6 — Web app and map (Step 6.1: design system, landing page, auth, and Cloudflare Pages proxy in `web/`).
+- Work **only** on the current phase. Do not write mobile UI features or jump ahead to later phases until the user explicitly advances the phase.
 
 ## Monorepo Layout
 - `backend/` — Java 21, Spring Boot, Spring Security, JPA, Flyway (PostgreSQL on Neon, Docker on Render — Singapore, free).

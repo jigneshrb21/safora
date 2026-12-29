@@ -1,0 +1,159 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --bg: #f7fbff;
+  --card: #ffffff;
+  --ink: #14324a;
+  --mut: #536b7f;
+  --line: #dbe9f3;
+  --blue: #1565d8;
+  --blue-dark: #0f4fb0;
+  --aqua: #22b8cf;
+  --aqua-soft: #d9f4fb;
+  --sky-soft: #eaf3ff;
+  --danger: #b42318;
+  --danger-bg: #fef3f2;
+  --danger-line: #fecdca;
+  --warn: #b54708;
+  --warn-bg: #fffaeb;
+  --warn-line: #fedf89;
+  --ok: #067647;
+  --ok-bg: #ecfdf3;
+  --ok-line: #abefc6;
+  --shadow-card: 0 18px 40px -26px rgba(21, 101, 216, 0.35);
+  --shadow-btn: 0 10px 22px -10px rgba(21, 101, 216, 0.7);
+}
+
+@layer base {
+  html {
+    background-color: var(--bg);
+    color: var(--ink);
+    font-family: Inter, system-ui, -apple-system, sans-serif;
+    scroll-padding-top: env(safe-area-inset-top, 0px);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100svh;
+    background-color: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    padding-top: env(safe-area-inset-top, 0px);
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  h1,
+  h2,
+  h3,
+  .font-heading {
+    font-family: Sora, system-ui, -apple-system, sans-serif;
+    letter-spacing: -0.03em;
+    line-height: 1.12;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 3px solid var(--aqua);
+    outline-offset: 2px;
+  }
+}
+
+.safora-hero-bg {
+  background: linear-gradient(160deg, #d9f4fb 0%, #eaf3ff 60%, #ffffff 100%);
+}
+
+.safora-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  box-shadow: var(--shadow-card);
+}
+
+.safora-btn-primary {
+  background-color: var(--blue);
+  color: #ffffff;
+  box-shadow: var(--shadow-btn);
+}
+
+.safora-btn-primary:hover:not(:disabled) {
+  background-color: var(--blue-dark);
+}
+
+.safora-wave {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 200%;
+  height: 70px;
+  fill: var(--bg);
+  animation: safora-flow 9s linear infinite;
+}
+
+.safora-wave-back {
+  fill: var(--aqua);
+  opacity: 0.38;
+  height: 95px;
+  animation-duration: 14s;
+}
+
+.safora-drop {
+  position: absolute;
+  bottom: 36px;
+  border-radius: 9999px;
+  border: 1.5px solid rgba(34, 184, 207, 0.6);
+  background: rgba(255, 255, 255, 0.55);
+  animation: safora-rise 7s ease-in infinite;
+}
+
+.safora-water-bar {
+  background: linear-gradient(90deg, var(--aqua), #a6f4fb, var(--aqua));
+  background-size: 60px 100%;
+  animation: safora-water-shimmer 1.2s linear infinite;
+}
+
+@keyframes safora-flow {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@keyframes safora-rise {
+  0% {
+    transform: translateY(0);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-280px);
+    opacity: 0;
+  }
+}
+
+@keyframes safora-water-shimmer {
+  to {
+    background-position: 60px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .safora-wave,
+  .safora-wave-back,
+  .safora-drop,
+  .safora-water-bar {
+    animation: none !important;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
