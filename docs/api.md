@@ -636,6 +636,11 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Response `204 No Content`**
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`.
 
+### `GET /health/live`
+- **Role:** Public (`GET /api/v1/health/live`). Lightweight liveness probe for frequent host health checks. Does **not** query the database (avoids keeping serverless PostgreSQL awake).
+- **Response `200 OK`:** `{ "status": "UP", "timestamp": "2026-12-29T07:30:00Z" }`.
+
 ### `GET /health`
-- **Role:** Public. Lightweight liveness/readiness check (also verifies DB connectivity).
+- **Role:** Public (`GET /api/v1/health`). Readiness/health check that verifies PostgreSQL connectivity (`SELECT 1`).
 - **Response `200 OK`:** `{ "status": "UP", "database": "UP", "timestamp": "2026-12-29T07:30:00Z" }`.
+- **Response `503 Service Unavailable`:** `{ "status": "DOWN", "database": "DOWN", "timestamp": "2026-12-29T07:30:00Z" }`.

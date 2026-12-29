@@ -1,8 +1,8 @@
 # AGENTS.md — Safora Project Rules
 
 ## Current Phase
-- **Active phase:** Phase 1 — Design, tables, APIs.
-- Work **only** on the current phase. Do not write application code, scaffold projects, or jump ahead to later phases until the user explicitly advances the phase.
+- **Active phase:** Phase 2 — Repo, backend, database, first deploy.
+- Work **only** on the current phase. Do not write login or business features, or jump ahead to later phases, until the user explicitly advances the phase.
 
 ## Monorepo Layout
 - `backend/` — Java 21, Spring Boot, Spring Security, JPA, Flyway (PostgreSQL on Neon, Docker on Northflank).
@@ -14,8 +14,8 @@
 ## Core Rules
 1. **Follow the blueprint:** Treat [docs/blueprint.md](file:///c:/dev/safora/docs/blueprint.md), [docs/database.md](file:///c:/dev/safora/docs/database.md), and [docs/api.md](file:///c:/dev/safora/docs/api.md) as the source of truth for scope, architecture, roles, schema, API contracts, design tokens, and security. Keep docs updated when approved decisions change.
 2. **Work only on the current phase:** Check the Build phases table in `docs/blueprint.md`. Avoid speculative abstractions or features outside v1 (no online payments, ratings, or loyalty rewards).
-3. **Never commit secrets:** Do not commit `.env` files, API keys, JWT secrets, encryption keys, Cloudinary credentials, database passwords, real personal data, or Aadhaar numbers. Use environment variables only. Ensure dummy OTP is disabled in production.
-4. **Ask before changing the stack or deleting files:** Get explicit user approval before switching frameworks/libraries, adding paid services, changing locked design/domain decisions, or deleting any repository file.
+3. **Never read out, log, or commit secrets:** Do not read out, print, log, or commit `.env` files, API keys, JWT secrets, encryption keys (`MFA_ENCRYPTION_KEY`, `START_CODE_KEY`), Cloudinary credentials, database passwords, real personal data, or Aadhaar numbers. Use environment variables only. Ensure dummy OTP is disabled in production.
+4. **No push, merge, or delete without approval:** Do not `git push`, merge branches, or delete files/branches without explicit user approval. Also ask before switching frameworks/libraries, adding paid services, or changing locked design/domain decisions.
 5. **Run tests before saying a task is done:** Run all relevant automated tests/checks for the area you changed (JUnit/Mockito/Testcontainers for backend, typecheck/lint/tests for web/mobile) before reporting completion. If a task is docs-only or tests cannot run in the environment, state clearly what was verified and what was not.
 
 ## Domain & Engineering Invariants

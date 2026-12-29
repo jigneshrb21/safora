@@ -75,7 +75,7 @@ All paths start with `/api/v1`. See [api.md](file:///c:/dev/safora/docs/api.md) 
 | Bookings & queue | `POST /bookings`, `GET /bookings/mine`, `GET /bookings/{id}`, `POST /bookings/{id}/cancel`, `POST /public/shops/{id}/walk-ins`, `GET /public/bookings/{trackingToken}`, `POST /public/bookings/{trackingToken}/cancel`, `POST /shops/{id}/walk-ins`, `GET /shops/{id}/queue`, `POST /bookings/{id}/accept`, `POST /bookings/{id}/reject`, `POST /bookings/{id}/arrive`, `PATCH /bookings/{id}/vehicle`, `POST /bookings/{id}/start`, `POST /bookings/{id}/done`, `POST /bookings/{id}/paid`, `POST /bookings/{id}/no-show` |
 | Earnings, fees & QR | `GET /shops/{id}/earnings`, `GET /shops/{id}/fees`, `GET /shops/{id}/qr` |
 | Admin | `GET /admin/shops?status=PENDING`, `GET /admin/shops/{id}`, `GET /admin/shops/{id}/documents/{docId}/url`, `POST /admin/shops/{id}/decision`, `GET /admin/shops/{id}/fees`, `POST /admin/shops/{id}/fees` |
-| Notifications & ops | `POST /device-tokens`, `DELETE /device-tokens/{id}`, `GET /health` |
+| Notifications & ops | `POST /device-tokens`, `DELETE /device-tokens/{id}`, `GET /health/live`, `GET /health` |
 
 Errors use one shape: `code`, `message`, `fields`. Use 400 for bad input, 401 for not signed in, 403 for not allowed, 404 for not found, 409 for a full slot or wrong status, and 429 for too many tries.
 
