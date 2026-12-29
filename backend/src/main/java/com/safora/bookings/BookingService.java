@@ -18,11 +18,15 @@ import com.safora.shops.ShopOpenState;
 import com.safora.shops.ShopRepository;
 import com.safora.shops.ShopStaffRepository;
 import com.safora.shops.ShopStatus;
+import com.safora.users.User;
+import com.safora.users.UserRepository;
 import com.safora.users.UserRole;
+import com.safora.users.UserStatus;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -67,6 +71,8 @@ public class BookingService {
     private final QueueWaitEstimator waitEstimator;
     private final TokenGenerator tokenGenerator;
     private final StartCodeService startCodeService;
+    private final UserRepository userRepository;
+    private final JdbcTemplate jdbcTemplate;
     private final SaforaProperties properties;
 
     public BookingService(BookingRepository bookingRepository,
@@ -82,6 +88,8 @@ public class BookingService {
                           QueueWaitEstimator waitEstimator,
                           TokenGenerator tokenGenerator,
                           StartCodeService startCodeService,
+                          UserRepository userRepository,
+                          JdbcTemplate jdbcTemplate,
                           SaforaProperties properties) {
         this.bookingRepository = bookingRepository;
         this.eventRepository = eventRepository;
@@ -96,6 +104,8 @@ public class BookingService {
         this.waitEstimator = waitEstimator;
         this.tokenGenerator = tokenGenerator;
         this.startCodeService = startCodeService;
+        this.userRepository = userRepository;
+        this.jdbcTemplate = jdbcTemplate;
         this.properties = properties;
     }
 
@@ -141,14 +151,35 @@ public class BookingService {
                 price.getDurationMin(), price.getPricePaise(), slots);
     }
 
+    /**
+     * Global lock order across all booking/user flows to prevent deadlocks:
+     *   1. users row (findByIdForUpdate)
+     *   2. vehicle advisory lock (pg_advisory_xact_lock on normalized vehicle number)
+     *   3. shops rows (findByIdForUpdate, ascending UUID order)
+     *   4. bookings rows (findByIdForUpdate, ascending UUID order)
+     */
     @Transactional
     public BookingDtos.BookingResponse createOnlineBooking(UUID customerId, BookingDtos.CreateOnlineBookingRequest req) {
+        // 1. Lock customer user row first (serializes 3-booking limit and races with DELETE /users/me).
+        User customer = userRepository.findByIdForUpdate(customerId)
+                .filter(u -> u.getStatus() == UserStatus.ACTIVE)
+                .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED",
+                        "Authentication is required."));
+
+        // 2. Serialize concurrent bookings for the same vehicle number across ALL customers and shops.
+        String vehicleNumber = normalizeVehicleNumber(req.vehicleNumber());
+        jdbcTemplate.query(
+                "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))",
+                rs -> null,
+                "safora:vehicle:" + vehicleNumber
+        );
+
         Instant now = Instant.now();
 
-        // Lock target shop plus any other shops where this customer has expired REQUESTED rows in UUID order (deadlock-free).
+        // 3. Lock target shop plus any other shops where this customer has expired REQUESTED rows in ascending UUID order.
         Set<UUID> shopsToLock = new TreeSet<>();
         shopsToLock.add(req.shopId());
-        shopsToLock.addAll(bookingRepository.findShopIdsWithExpiredRequestsForCustomer(customerId, now));
+        shopsToLock.addAll(bookingRepository.findShopIdsWithExpiredRequestsForCustomer(customer.getId(), now));
         Shop shop = null;
         for (UUID id : shopsToLock) {
             Shop locked = shopRepository.findByIdForUpdate(id).orElse(null);
@@ -180,8 +211,7 @@ public class BookingService {
         Instant slotEnd = slotStart.plusSeconds(price.getDurationMin() * 60L);
         assertWithinShopHours(shop.getId(), slotStart, slotEnd);
 
-        String vehicleNumber = normalizeVehicleNumber(req.vehicleNumber());
-        if (bookingRepository.countActiveOnlineByCustomer(customerId) >= MAX_ACTIVE_ONLINE_PER_CUSTOMER) {
+        if (bookingRepository.countActiveOnlineByCustomer(customer.getId()) >= MAX_ACTIVE_ONLINE_PER_CUSTOMER) {
             throw new ApiException(HttpStatus.CONFLICT, "BOOKING_LIMIT_EXCEEDED",
                     "You can have at most " + MAX_ACTIVE_ONLINE_PER_CUSTOMER + " active online bookings.");
         }
@@ -197,13 +227,13 @@ public class BookingService {
 
         Instant expiresAt = expiryService.computeOnlineExpiry(shop.getId(), now, slotStart);
         Booking booking = Booking.onlineRequest(
-                shop.getId(), customerId, req.serviceId(), req.vehicleType(), vehicleNumber,
+                shop.getId(), customer.getId(), req.serviceId(), req.vehicleType(), vehicleNumber,
                 slotStart, slotEnd, price.getPricePaise(), price.getDurationMin(), expiresAt, now
         );
         bookingRepository.save(booking);
         eventRepository.save(new BookingEvent(
                 booking.getId(), null, BookingStatus.REQUESTED.name(),
-                BookingEventType.CREATED, customerId, "Online booking requested.", null, now
+                BookingEventType.CREATED, customer.getId(), "Online booking requested.", null, now
         ));
         return toResponse(booking, true, null, null, null);
     }
@@ -547,6 +577,7 @@ public class BookingService {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
                     "Only ACCEPTED bookings can be marked arrived.");
         }
+        assertNotBeforeOnlineBookingDateIst(booking, now);
         booking.markArrived(now);
         bookingRepository.save(booking);
         eventRepository.save(new BookingEvent(
@@ -623,6 +654,7 @@ public class BookingService {
             throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
                     "Booking cannot be started from status " + booking.getStatus() + ".");
         }
+        assertNotBeforeOnlineBookingDateIst(booking, now);
         if (bookingRepository.countWashingByShop(shop.getId()) >= shop.getBays()) {
             throw new ApiException(HttpStatus.CONFLICT, "NO_FREE_BAY", "All bays are currently busy.");
         }
@@ -949,6 +981,17 @@ public class BookingService {
                 b.isStartCodeBypassed(), position, waitRange, visibleStartCode(b, includeStartCode),
                 b.getCreatedAt(), events
         );
+    }
+
+    private static void assertNotBeforeOnlineBookingDateIst(Booking booking, Instant now) {
+        if (booking.getSource() == BookingSource.ONLINE) {
+            LocalDate todayIst = now.atZone(TokenGenerator.IST).toLocalDate();
+            LocalDate bookingDateIst = booking.getSlotStart().atZone(TokenGenerator.IST).toLocalDate();
+            if (todayIst.isBefore(bookingDateIst)) {
+                throw new ApiException(HttpStatus.CONFLICT, "INVALID_STATUS_TRANSITION",
+                        "Cannot arrive or start an online booking before its booking date (" + bookingDateIst + " IST).");
+            }
+        }
     }
 
     private static String normalizeVehicleNumber(String raw) {

@@ -84,14 +84,18 @@ public class UserService {
         return null;
     }
 
+    /**
+     * Follows the global lock order: users -> (vehicle advisory) -> shops (asc UUID) -> bookings (asc UUID).
+     */
     @Transactional
     public void deleteAndAnonymize(UUID userId) {
-        User user = userRepository.findById(userId)
+        // 1. Lock user row first to serialize with createOnlineBooking and prevent deadlocks.
+        User user = userRepository.findByIdForUpdate(userId)
                 .filter(u -> u.getStatus() != UserStatus.DELETED)
                 .orElseThrow(() -> new ApiException(HttpStatus.UNAUTHORIZED, "UNAUTHENTICATED", "Authentication is required."));
 
         Instant now = Instant.now();
-        // Lock shops for this customer's active bookings in ascending UUID order to avoid races with start/accept.
+        // 2. Lock shops for this customer's active bookings in ascending UUID order.
         List<UUID> activeShopIds = jdbcTemplate.queryForList(
                 "SELECT DISTINCT shop_id FROM bookings " +
                         "WHERE customer_id = ? AND status IN ('REQUESTED', 'ACCEPTED', 'WAITING', 'WASHING') " +
@@ -108,8 +112,15 @@ public class UserService {
                     "Cannot delete account while a booking is currently washing.");
         }
 
-        List<Booking> cancellable = bookingRepository.findCancellableByCustomer(userId);
-        for (Booking booking : cancellable) {
+        // 3. Lock and cancel cancellable bookings in ascending UUID order.
+        List<Booking> cancellable = bookingRepository.findCancellableByCustomer(userId).stream()
+                .sorted(java.util.Comparator.comparing(Booking::getId))
+                .toList();
+        for (Booking b : cancellable) {
+            Booking booking = bookingRepository.findByIdForUpdate(b.getId()).orElse(b);
+            if (!booking.getStatus().isBeforeWashing()) {
+                continue;
+            }
             String from = booking.getStatus().name();
             booking.cancel(userId, "Account deleted.", now);
             bookingRepository.save(booking);

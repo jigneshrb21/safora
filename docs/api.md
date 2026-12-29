@@ -46,7 +46,7 @@ All error responses use one JSON shape:
 *(Use only `429` for rate limits, repeated start-code tries, and login lockouts.)*
 
 ### Rate Limits & DB Lockouts
-- **In-memory rate limits (single instance):** Applied to `/auth/login`, `/auth/admin/verify-totp`, `/auth/otp/request`, `/auth/otp/verify`, `/public/shops/{id}/walk-ins`, and `/bookings/{id}/start`.
+- **In-memory rate limits (single instance):** Applied to `/auth/login`, `/auth/admin/verify-totp`, `/auth/otp/request`, `/auth/otp/verify`, `/shops/{id}/slots`, `/public/shops/{id}/walk-ins`, `/public/bookings/{trackingToken}`, `/public/bookings/{trackingToken}/cancel`, and `/bookings/{id}/start`.
 - **Database-persisted lockouts:**
   - `users.failed_login_attempts` / `users.locked_until` for login lockouts.
   - `bookings.start_code_attempts` (max **5** tries) for start codes.
@@ -230,7 +230,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `404 NOT_FOUND`.
 
 ### `GET /shops/{id}/slots`
-- **Role:** Public. Free 15-minute start slots within `shop_hours`, up to **3 days ahead**, checking capacity across `[slot_start, slot_start + duration_min)`. Past slots today are omitted. Triggers lazy expiry of overdue requests first.
+- **Role:** Public. **Rate-limited per client IP.** Free 15-minute start slots within `shop_hours`, up to **3 days ahead**, checking capacity across `[slot_start, slot_start + duration_min)`. Past slots today are omitted. Triggers lazy expiry of overdue requests first.
 - **Query params:** `serviceId` (required), `vehicleType` (required), `date` (`YYYY-MM-DD` in IST, default today; max today + 3 days).
 - **Response `200 OK`:**
   ```json
@@ -522,7 +522,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION`.
 
 ### `POST /bookings/{id}/arrive`
-- **Role:** `STAFF`, `OWNER`. Transitions `ACCEPTED → WAITING`, sets `arrivedAt`.
+- **Role:** `STAFF`, `OWNER`. Transitions `ACCEPTED → WAITING`, sets `arrivedAt`. For `ONLINE` bookings, refused before the booking date (IST) with `409 INVALID_STATUS_TRANSITION`.
 - **Response `200 OK`:** Updated booking (`status: "WAITING"`).
 - **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`, `409 INVALID_STATUS_TRANSITION`.
 
@@ -537,7 +537,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 
 ### `POST /bookings/{id}/start`
 - **Role:** `STAFF`, `OWNER`. **Rate-limited + DB `start_code_attempts` (max 5).**
-  - Allowed from `WAITING`, or from `ACCEPTED` (records `ACCEPTED → WAITING` and `WAITING → WASHING` together in one transaction).
+  - Allowed from `WAITING`, or from `ACCEPTED` (records `ACCEPTED → WAITING` and `WAITING → WASHING` together in one transaction). For `ONLINE` bookings, refused before the booking date (IST) with `409 INVALID_STATUS_TRANSITION`.
   - `ONLINE` and `QR_WALK_IN` bookings require matching the 4-digit `startCode` against the value decrypted with `START_CODE_KEY`, or `bypassStartCode: true` (records `start_code_bypassed = true` and `START_CODE_BYPASSED` event with `reason`). `STAFF_WALK_IN` bookings (`start_code_encrypted IS NULL`) do not require a start code.
   - Sets `start_code_encrypted = NULL` once `WASHING` starts.
 - **Request:**

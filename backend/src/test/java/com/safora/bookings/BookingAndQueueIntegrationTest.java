@@ -104,6 +104,7 @@ class BookingAndQueueIntegrationTest {
     @Autowired
     private FakeMediaStorage fakeStorage;
 
+    private static final java.util.concurrent.atomic.AtomicInteger GLOBAL_SEQ = new java.util.concurrent.atomic.AtomicInteger(1000);
     private final HttpClient client = HttpClient.newHttpClient();
     private int seq = 0;
 
@@ -118,13 +119,11 @@ class BookingAndQueueIntegrationTest {
     }
 
     private String uniquePhone() {
-        seq++;
-        return String.format("91%08d", seq + (int) (System.nanoTime() % 100_000));
+        return String.format("91%08d", GLOBAL_SEQ.incrementAndGet());
     }
 
     private String uniqueEmail(String prefix) {
-        seq++;
-        return prefix + seq + "-" + (System.nanoTime() % 100_000) + "@safora.test";
+        return prefix + GLOBAL_SEQ.incrementAndGet() + "@safora.test";
     }
 
     private String registerAndToken(String name, String role) throws Exception {
@@ -443,6 +442,11 @@ class BookingAndQueueIntegrationTest {
         assertThat(send("GET", "/api/v1/shops/" + shop.shopId + "/queue", null, shop.staffToken).body()).doesNotContain("\"startCode\"");
         assertThat(send("GET", "/api/v1/bookings/" + b1Id, null, shop.ownerToken).body()).doesNotContain("\"startCode\"");
 
+        // Move booking to today IST so arrive/start are allowed on the booking date
+        jdbcTemplate.update("UPDATE bookings SET slot_start = ?, slot_end = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now()),
+                java.sql.Timestamp.from(Instant.now().plusSeconds(1800)), b1Id);
+
         String realCode = extractString(send("GET", "/api/v1/bookings/" + b1Id, null, customer).body(), "startCode");
         String wrongCode = "0000".equals(realCode) ? "0001" : "0000";
 
@@ -634,6 +638,10 @@ class BookingAndQueueIntegrationTest {
                 {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12DL0002","slotStart":"%s"}
                 """.formatted(shop.shopId, shop.normalServiceId, tomorrowSlotIst(12, 0)), c2).body(), "id"));
         assertThat(send("POST", "/api/v1/bookings/" + b2 + "/accept", null, shop.staffToken).statusCode()).isEqualTo(200);
+        // Move booking to today IST so start is allowed on the booking date
+        jdbcTemplate.update("UPDATE bookings SET slot_start = ?, slot_end = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now()),
+                java.sql.Timestamp.from(Instant.now().plusSeconds(1800)), b2);
         String code = extractString(send("GET", "/api/v1/bookings/" + b2, null, c2).body(), "startCode");
         assertThat(send("POST", "/api/v1/bookings/" + b2 + "/start", "{\"startCode\":\"%s\"}".formatted(code), shop.staffToken).statusCode()).isEqualTo(200);
         assertThat(send("DELETE", "/api/v1/users/me", null, c2).statusCode()).isEqualTo(409);
@@ -675,6 +683,110 @@ class BookingAndQueueIntegrationTest {
         assertThat(send("GET", "/api/v1/shops/" + shopA.shopId + "/earnings", null, shopB.ownerToken).statusCode()).isEqualTo(403);
         assertThat(send("GET", "/api/v1/shops/" + shopA.shopId + "/qr", null, shopB.staffToken).statusCode()).isEqualTo(403);
         assertThat(send("POST", "/api/v1/bookings/" + first + "/accept", null, shopB.staffToken).statusCode()).isEqualTo(403);
+    }
+
+    @Test
+    void concurrentLimitsAndSameVehicleAcrossTwoShopsDoNotRaceOrDeadlock() throws Exception {
+        String admin = createAdminToken();
+        ShopFixture shopA = createApprovedShop(admin, 3, true);
+        ShopFixture shopB = createApprovedShop(admin, 3, true);
+
+        // 1. Same customer racing booking #3 and #4 across Shop A and Shop B (max 3 active online)
+        String cust = registerAndToken("LimitCust", "CUSTOMER");
+        assertThat(send("POST", "/api/v1/bookings", """
+                {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12CL0001","slotStart":"%s"}
+                """.formatted(shopA.shopId, shopA.normalServiceId, tomorrowSlotIst(10, 0)), cust).statusCode()).isEqualTo(201);
+        assertThat(send("POST", "/api/v1/bookings", """
+                {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12CL0002","slotStart":"%s"}
+                """.formatted(shopB.shopId, shopB.normalServiceId, tomorrowSlotIst(11, 0)), cust).statusCode()).isEqualTo(201);
+
+        List<HttpResponse<String>> limitRace = runConcurrently(List.of(
+                () -> send("POST", "/api/v1/bookings", """
+                        {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12CL0003","slotStart":"%s"}
+                        """.formatted(shopA.shopId, shopA.normalServiceId, tomorrowSlotIst(12, 0)), cust),
+                () -> send("POST", "/api/v1/bookings", """
+                        {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12CL0004","slotStart":"%s"}
+                        """.formatted(shopB.shopId, shopB.normalServiceId, tomorrowSlotIst(13, 0)), cust)
+        ));
+        assertThat(limitRace.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(201, 409);
+        assertThat(limitRace.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow().body())
+                .contains("BOOKING_LIMIT_EXCEEDED");
+
+        // 2. Two DIFFERENT customers racing the SAME vehicle number across Shop A and Shop B
+        String owner1 = registerAndToken("VehOwner1", "CUSTOMER");
+        String owner2 = registerAndToken("VehOwner2", "CUSTOMER");
+        Instant sharedSlot = tomorrowSlotIst(14, 0);
+        List<HttpResponse<String>> vehicleRace = runConcurrently(List.of(
+                () -> send("POST", "/api/v1/bookings", """
+                        {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12RACE99","slotStart":"%s"}
+                        """.formatted(shopA.shopId, shopA.normalServiceId, sharedSlot), owner1),
+                () -> send("POST", "/api/v1/bookings", """
+                        {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":" mh12race99 ","slotStart":"%s"}
+                        """.formatted(shopB.shopId, shopB.normalServiceId, sharedSlot.plusSeconds(900)), owner2)
+        ));
+        assertThat(vehicleRace.stream().map(HttpResponse::statusCode).toList()).containsExactlyInAnyOrder(201, 409);
+        assertThat(vehicleRace.stream().filter(r -> r.statusCode() == 409).findFirst().orElseThrow().body())
+                .contains("VEHICLE_TIME_CONFLICT");
+
+        // 3. Concurrent DELETE /users/me and POST /bookings for the same customer must not deadlock
+        String delCust = registerAndToken("DelRace", "CUSTOMER");
+        List<Integer> delRace = runConcurrently(List.of(
+                () -> send("DELETE", "/api/v1/users/me", null, delCust).statusCode(),
+                () -> send("POST", "/api/v1/bookings", """
+                        {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12DELR01","slotStart":"%s"}
+                        """.formatted(shopA.shopId, shopA.normalServiceId, tomorrowSlotIst(16, 0)), delCust).statusCode(),
+                () -> send("POST", "/api/v1/bookings", """
+                        {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12DELR02","slotStart":"%s"}
+                        """.formatted(shopB.shopId, shopB.normalServiceId, tomorrowSlotIst(17, 0)), delCust).statusCode()
+        ));
+        assertThat(delRace.getFirst()).isEqualTo(204);
+        Integer activeLeft = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM bookings WHERE vehicle_number IN ('MH12DELR01', 'MH12DELR02') " +
+                        "AND status IN ('REQUESTED', 'ACCEPTED', 'WAITING', 'WASHING')",
+                Integer.class);
+        assertThat(activeLeft).isZero();
+    }
+
+    @Test
+    void slotsEndpointIsRateLimitedByClientIp() throws Exception {
+        String admin = createAdminToken();
+        ShopFixture shop = createApprovedShop(admin, 1, true);
+        String tomorrow = LocalDate.now(IST).plusDays(1).toString();
+        String path = "/api/v1/shops/" + shop.shopId + "/slots?serviceId=" + shop.normalServiceId
+                + "&vehicleType=HATCHBACK&date=" + tomorrow;
+
+        for (int i = 0; i < 60; i++) {
+            assertThat(send("GET", path, null, null).statusCode()).isEqualTo(200);
+        }
+        HttpResponse<String> blocked = send("GET", path, null, null);
+        assertThat(blocked.statusCode()).isEqualTo(429);
+        assertThat(blocked.body()).contains("RATE_LIMITED");
+    }
+
+    @Test
+    void arriveAndStartRefusedBeforeOnlineBookingDateIst() throws Exception {
+        String admin = createAdminToken();
+        ShopFixture shop = createApprovedShop(admin, 2, true);
+        String customer = registerAndToken("EarlyCust", "CUSTOMER");
+
+        HttpResponse<String> created = send("POST", "/api/v1/bookings", """
+                {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12DT0001","slotStart":"%s"}
+                """.formatted(shop.shopId, shop.normalServiceId, tomorrowSlotIst(10, 0)), customer);
+        UUID bookingId = UUID.fromString(extractString(created.body(), "id"));
+        assertThat(send("POST", "/api/v1/bookings/" + bookingId + "/accept", null, shop.staffToken).statusCode()).isEqualTo(200);
+
+        String startCode = extractString(send("GET", "/api/v1/bookings/" + bookingId, null, customer).body(), "startCode");
+        assertThat(send("POST", "/api/v1/bookings/" + bookingId + "/arrive", null, shop.staffToken).statusCode()).isEqualTo(409);
+        assertThat(send("POST", "/api/v1/bookings/" + bookingId + "/start",
+                "{\"startCode\":\"%s\"}".formatted(startCode), shop.staffToken).statusCode()).isEqualTo(409);
+
+        // Once on the booking date (IST), both arrive and start succeed
+        jdbcTemplate.update("UPDATE bookings SET slot_start = ?, slot_end = ? WHERE id = ?",
+                java.sql.Timestamp.from(Instant.now()),
+                java.sql.Timestamp.from(Instant.now().plusSeconds(1800)), bookingId);
+        assertThat(send("POST", "/api/v1/bookings/" + bookingId + "/arrive", null, shop.staffToken).statusCode()).isEqualTo(200);
+        assertThat(send("POST", "/api/v1/bookings/" + bookingId + "/start",
+                "{\"startCode\":\"%s\"}".formatted(startCode), shop.staffToken).statusCode()).isEqualTo(200);
     }
 
     private HttpResponse<String> send(String method, String path, String body, String bearerToken) throws Exception {
