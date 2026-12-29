@@ -1,13 +1,10 @@
 # Stage 1: Build JAR
-FROM eclipse-temurin:21-jdk-alpine AS build
+FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
-COPY mvnw pom.xml ./
-COPY .mvn .mvn
-RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
-
+COPY pom.xml ./
 COPY src src
-RUN ./mvnw -B -DskipTests package
+RUN mvn -B -DskipTests package
 
 # Stage 2: Minimal runtime image tuned for small (~512 MB) containers
 FROM eclipse-temurin:21-jre-alpine AS runtime
