@@ -376,6 +376,9 @@ describe('Phase 6.1 auth bug regressions', () => {
         changed = true;
         return mockJson({ message: 'Password updated.' });
       }
+      if (url === '/api/v1/shops/mine') {
+        return mockJson({ items: [] });
+      }
       return mockJson({}, 404);
     });
 

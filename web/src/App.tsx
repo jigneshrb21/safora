@@ -18,6 +18,7 @@ import { CustomerBookingDetailPage } from './pages/CustomerBookingDetailPage';
 import { CustomerVehiclesPage } from './pages/CustomerVehiclesPage';
 import { PublicTrackingPage, PublicWalkInPage } from './pages/PublicWalkInPages';
 import { PartnerOnboardingPage } from './pages/PartnerOnboardingPage';
+import { PartnerQueuePage } from './pages/PartnerQueuePage';
 import {
   PrivacyPage,
   RefundPolicyPage,
@@ -27,7 +28,6 @@ import {
 import {
   AdminHomePage,
   NotFoundPage,
-  PartnerHomePage,
 } from './pages/RoleHomePages';
 
 function createQueryClient() {
@@ -116,7 +116,7 @@ export function AppRoutes() {
           path="/partner"
           element={
             <ProtectedRoute allowedRoles={['OWNER', 'STAFF']}>
-              <PartnerHomePage />
+              <PartnerQueuePage />
             </ProtectedRoute>
           }
         />

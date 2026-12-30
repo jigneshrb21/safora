@@ -93,12 +93,28 @@ function navItemsForRole(role: UserRole): NavItem[] {
     ];
   }
 
+  if (role === 'STAFF' || role === 'OWNER') {
+    return [
+      {
+        to: '/partner',
+        label: 'Queue',
+        Icon: CalendarIcon,
+        matches: (p) => p === '/partner' || p.startsWith('/partner/onboarding'),
+      },
+      {
+        to: '/account',
+        label: 'Account',
+        Icon: UserIcon,
+        matches: (p) => p === '/account' || p === '/change-password',
+      },
+    ];
+  }
+
   const homePath = roleHomePath(role);
-  const homeLabel = role === 'ADMIN' ? 'Console' : 'Workspace';
   return [
     {
       to: homePath,
-      label: homeLabel,
+      label: 'Console',
       Icon: ShopsIcon,
       matches: (p) => p === homePath,
     },

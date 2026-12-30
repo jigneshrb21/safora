@@ -229,3 +229,24 @@
     animation-duration: 0.01ms !important;
   }
 }
+
+@media print {
+  body * {
+    visibility: hidden !important;
+  }
+  .safora-qr-print-area,
+  .safora-qr-print-area * {
+    visibility: visible !important;
+  }
+  .safora-qr-print-area {
+    position: fixed !important;
+    inset: 24px !important;
+    max-width: none !important;
+    margin: 0 auto !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  .safora-no-print {
+    display: none !important;
+  }
+}
