@@ -10,6 +10,13 @@ import { LoginPage } from './pages/LoginPage';
 import { AdminTotpPage } from './pages/AdminTotpPage';
 import { SignupPage } from './pages/SignupPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
+import { AccountPage } from './pages/AccountPage';
+import { CustomerShopsPage } from './pages/CustomerShopsPage';
+import { CustomerShopDetailPage } from './pages/CustomerShopDetailPage';
+import { CustomerBookingsPage } from './pages/CustomerBookingsPage';
+import { CustomerBookingDetailPage } from './pages/CustomerBookingDetailPage';
+import { CustomerVehiclesPage } from './pages/CustomerVehiclesPage';
+import { PublicTrackingPage, PublicWalkInPage } from './pages/PublicWalkInPages';
 import {
   PrivacyPage,
   RefundPolicyPage,
@@ -18,7 +25,6 @@ import {
 } from './pages/PublicInfoPages';
 import {
   AdminHomePage,
-  CustomerHomePage,
   NotFoundPage,
   PartnerHomePage,
 } from './pages/RoleHomePages';
@@ -46,7 +52,17 @@ export function AppRoutes() {
         <Route path="/privacy" element={<PrivacyPage />} />
         <Route path="/terms" element={<TermsPage />} />
         <Route path="/refund-policy" element={<RefundPolicyPage />} />
+        <Route path="/walk-in/:shopId" element={<PublicWalkInPage />} />
+        <Route path="/track/:trackingToken" element={<PublicTrackingPage />} />
 
+        <Route
+          path="/account"
+          element={
+            <ProtectedRoute>
+              <AccountPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="/change-password"
           element={
@@ -59,7 +75,39 @@ export function AppRoutes() {
           path="/app"
           element={
             <ProtectedRoute allowedRoles={['CUSTOMER']}>
-              <CustomerHomePage />
+              <CustomerShopsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/app/shops/:shopId"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
+              <CustomerShopDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/app/bookings"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
+              <CustomerBookingsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/app/bookings/:bookingId"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
+              <CustomerBookingDetailPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/app/vehicles"
+          element={
+            <ProtectedRoute allowedRoles={['CUSTOMER']}>
+              <CustomerVehiclesPage />
             </ProtectedRoute>
           }
         />

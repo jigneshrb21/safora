@@ -789,6 +789,99 @@ class BookingAndQueueIntegrationTest {
                 "{\"startCode\":\"%s\"}".formatted(startCode), shop.staffToken).statusCode()).isEqualTo(200);
     }
 
+    @Test
+    void shopSearchQueryIsCaseInsensitiveApprovedOnlyEscapesWildcardsAndLimitsLength() throws Exception {
+        String admin = createAdminToken();
+        ShopFixture shop = createApprovedShop(admin, 2, true);
+        ShopFixture hiddenShop = createApprovedShop(admin, 2, true);
+
+        // Give approved shop a literal underscore & distinctive name/address/city
+        jdbcTemplate.update("UPDATE shops SET name = 'Aqua_Wash Hub', city = 'Nashik', address = '42 College Road' WHERE id = ?",
+                shop.shopId);
+        jdbcTemplate.update("UPDATE shops SET name = 'Aqua_Wash Hidden', city = 'Nashik', address = '99 Secret Road', status = 'SUSPENDED' WHERE id = ?",
+                hiddenShop.shopId);
+
+        // Case-insensitive match on name, city, and address — approved only
+        HttpResponse<String> byName = send("GET", "/api/v1/shops?q=aqua_wash", null, null);
+        assertThat(byName.statusCode()).isEqualTo(200);
+        assertThat(byName.body()).contains(shop.shopId.toString()).doesNotContain(hiddenShop.shopId.toString());
+
+        HttpResponse<String> byCity = send("GET", "/api/v1/shops?q=NASHIK", null, null);
+        assertThat(byCity.statusCode()).isEqualTo(200);
+        assertThat(byCity.body()).contains(shop.shopId.toString()).doesNotContain(hiddenShop.shopId.toString());
+
+        HttpResponse<String> byAddress = send("GET", "/api/v1/shops?q=college%20road", null, null);
+        assertThat(byAddress.statusCode()).isEqualTo(200);
+        assertThat(byAddress.body()).contains(shop.shopId.toString());
+
+        // '%' must be treated as literal text, NOT wildcard matching all shops
+        HttpResponse<String> pctSearch = send("GET", "/api/v1/shops?q=%25", null, null);
+        assertThat(pctSearch.statusCode()).isEqualTo(200);
+        assertThat(pctSearch.body()).contains("\"totalElements\":0");
+
+        // '_' must be treated as literal underscore (matches Aqua_Wash, NOT "AquaXWash")
+        HttpResponse<String> wildUnderscore = send("GET", "/api/v1/shops?q=aquaXwash", null, null);
+        assertThat(wildUnderscore.statusCode()).isEqualTo(200);
+        assertThat(wildUnderscore.body()).contains("\"totalElements\":0");
+
+        HttpResponse<String> literalUnderscore = send("GET", "/api/v1/shops?q=_", null, null);
+        assertThat(literalUnderscore.statusCode()).isEqualTo(200);
+        assertThat(literalUnderscore.body()).contains(shop.shopId.toString()).doesNotContain(hiddenShop.shopId.toString());
+
+        // Length limit > 100 chars -> 400 VALIDATION_ERROR
+        String tooLong = "a".repeat(101);
+        HttpResponse<String> overLimit = send("GET", "/api/v1/shops?q=" + tooLong, null, null);
+        assertThat(overLimit.statusCode()).isEqualTo(400);
+        assertThat(overLimit.body()).contains("VALIDATION_ERROR");
+    }
+
+    @Test
+    void bookingResponsesIncludeShopAndServiceNames() throws Exception {
+        String admin = createAdminToken();
+        ShopFixture shopA = createApprovedShop(admin, 2, true);
+        ShopFixture shopB = createApprovedShop(admin, 2, true);
+        String customer = registerAndToken("NamesCust", "CUSTOMER");
+
+        String shopAName = jdbcTemplate.queryForObject("SELECT name FROM shops WHERE id = ?", String.class, shopA.shopId);
+        String shopBName = jdbcTemplate.queryForObject("SELECT name FROM shops WHERE id = ?", String.class, shopB.shopId);
+
+        HttpResponse<String> createdA = send("POST", "/api/v1/bookings", """
+                {"shopId":"%s","serviceId":"%s","vehicleType":"HATCHBACK","vehicleNumber":"MH12NM0001","slotStart":"%s"}
+                """.formatted(shopA.shopId, shopA.normalServiceId, tomorrowSlotIst(10, 0)), customer);
+        assertThat(createdA.statusCode()).isEqualTo(201);
+        assertThat(createdA.body())
+                .contains("\"shopName\":\"" + shopAName + "\"")
+                .contains("\"shopPhone\":\"9876543210\"")
+                .contains("\"serviceName\":\"Normal Car\"");
+        UUID bookingAId = UUID.fromString(extractString(createdA.body(), "id"));
+
+        HttpResponse<String> createdB = send("POST", "/api/v1/bookings", """
+                {"shopId":"%s","serviceId":"%s","vehicleType":"BIKE","vehicleNumber":"MH12NM0002","slotStart":"%s"}
+                """.formatted(shopB.shopId, shopB.bikeServiceId, tomorrowSlotIst(11, 0)), customer);
+        assertThat(createdB.statusCode()).isEqualTo(201);
+
+        HttpResponse<String> mine = send("GET", "/api/v1/bookings/mine?scope=active", null, customer);
+        assertThat(mine.statusCode()).isEqualTo(200);
+        assertThat(mine.body())
+                .contains("\"shopName\":\"" + shopAName + "\"")
+                .contains("\"shopName\":\"" + shopBName + "\"")
+                .contains("\"serviceName\":\"Normal Car\"")
+                .contains("\"serviceName\":\"Bike Wash\"");
+
+        HttpResponse<String> detail = send("GET", "/api/v1/bookings/" + bookingAId, null, customer);
+        assertThat(detail.statusCode()).isEqualTo(200);
+        assertThat(detail.body())
+                .contains("\"shopName\":\"" + shopAName + "\"")
+                .contains("\"shopPhone\":\"9876543210\"")
+                .contains("\"serviceName\":\"Normal Car\"");
+
+        HttpResponse<String> queue = send("GET", "/api/v1/shops/" + shopA.shopId + "/queue", null, shopA.staffToken);
+        assertThat(queue.statusCode()).isEqualTo(200);
+        assertThat(queue.body())
+                .contains("\"shopName\":\"" + shopAName + "\"")
+                .contains("\"serviceName\":\"Normal Car\"");
+    }
+
     private HttpResponse<String> send(String method, String path, String body, String bearerToken) throws Exception {
         HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create("http://localhost:" + port + path))

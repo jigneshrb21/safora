@@ -109,10 +109,13 @@ public final class BookingDtos {
     public record BookingResponse(
             UUID id,
             UUID shopId,
+            String shopName,
+            String shopPhone,
             UUID customerId,
             String guestName,
             String guestPhone,
             UUID serviceId,
+            String serviceName,
             BookingSource source,
             BookingStatus status,
             String token,

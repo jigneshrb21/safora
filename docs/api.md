@@ -198,7 +198,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 
 ### `GET /shops`
 - **Role:** Public. Returns **`APPROVED`** shops only. Shops with expired fees remain listed with `onlineBookingEnabled: false`.
-- **Query params:** `lat`, `lng`, `pinCode` (6 digits), `vehicle` (`BIKE | HATCHBACK | SEDAN | SUV`), `sort` (`nearest | cheapest | shortest_wait`), `page`, `size`.
+- **Query params:** `lat`, `lng`, `pinCode` (6 digits), `q` (optional case-insensitive search on `name`, `city`, and `address`, max 100 chars; `%` and `_` treated as literal text), `vehicle` (`BIKE | HATCHBACK | SEDAN | SUV`), `sort` (`nearest | cheapest | shortest_wait`), `page`, `size`.
 - **Response `200 OK`:**
   ```json
   {
@@ -402,6 +402,10 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
   {
     "id": "uuid",
     "shopId": "uuid",
+    "shopName": "Shine Point",
+    "shopPhone": "9876543210",
+    "serviceId": "uuid",
+    "serviceName": "Normal Wash",
     "status": "REQUESTED",
     "token": null,
     "vehicleType": "HATCHBACK",
@@ -418,7 +422,7 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 ### `GET /bookings/mine`
 - **Role:** `CUSTOMER` (own bookings only).
 - **Query params:** `scope` (`active | history | all`), `page`, `size`.
-- **Response `200 OK`:** Paginated list with live position, `waitRangeMin`, `token`, `status`, and `startCode` (decrypted from `start_code_encrypted` using `START_CODE_KEY`; included **only** while `status` is `ACCEPTED` or `WAITING`, removed once `WASHING` starts).
+- **Response `200 OK`:** Paginated list with `shopName`, `shopPhone`, `serviceName`, live position, `waitRangeMin`, `token`, `status`, and `startCode` (decrypted from `start_code_encrypted` using `START_CODE_KEY`; included **only** while `status` is `ACCEPTED` or `WAITING`, removed once `WASHING` starts).
 
 ### `GET /bookings/{id}`
 - **Role:** `CUSTOMER` (own booking), `STAFF` / `OWNER` (of that booking's shop).

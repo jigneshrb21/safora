@@ -115,6 +115,9 @@ describe('Web app auth and routing flows', () => {
       if (url === '/api/v1/users/me' || url === '/api/v1/auth/refresh') {
         return mockJson({ code: 'UNAUTHENTICATED', message: 'No session', fields: {} }, 401);
       }
+      if (url.startsWith('/api/v1/shops?')) {
+        return mockJson({ items: [], page: 0, size: 50, totalElements: 0, totalPages: 0 });
+      }
       if (url === '/api/v1/auth/register') {
         return mockJson({ user: CUSTOMER_USER, expiresInSeconds: 900 }, 201);
       }
@@ -140,7 +143,7 @@ describe('Web app auth and routing flows', () => {
     await user.click(screen.getByRole('checkbox'));
     await user.click(screen.getByRole('button', { name: /^signup$/i }));
 
-    expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /find a wash/i })).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
   });
@@ -210,12 +213,15 @@ describe('Web app auth and routing flows', () => {
     expect(await screen.findByRole('heading', { name: /partner workspace/i })).toBeInTheDocument();
   });
 
-  it('prevents customer from accessing /admin, renders AppShell nav with existing pages only, and supports logout', async () => {
+  it('prevents customer from accessing /admin, renders 4-item customer bottom nav, and supports logout from Account', async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/v1/users/me') {
         return mockJson(CUSTOMER_USER);
+      }
+      if (url.startsWith('/api/v1/shops?')) {
+        return mockJson({ items: [], page: 0, size: 50, totalElements: 0, totalPages: 0 });
       }
       if (url === '/api/v1/auth/logout') {
         return new Response(null, { status: 204 });
@@ -224,16 +230,23 @@ describe('Web app auth and routing flows', () => {
     });
 
     renderAt('/admin');
-    expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /find a wash/i })).toBeInTheDocument();
 
     const sidebarNav = screen.getByRole('navigation', { name: /workspace navigation/i });
     const bottomNav = screen.getByRole('navigation', { name: /bottom navigation/i });
-    expect(within(sidebarNav).getByRole('link', { name: /home/i })).toHaveAttribute('href', '/app');
-    expect(within(sidebarNav).getByRole('link', { name: /password/i })).toHaveAttribute('href', '/change-password');
-    expect(within(bottomNav).getByRole('link', { name: /home/i })).toHaveAttribute('href', '/app');
-    expect(within(bottomNav).getByRole('link', { name: /password/i })).toHaveAttribute('href', '/change-password');
+    expect(within(bottomNav).getAllByRole('link')).toHaveLength(4);
+    for (const nav of [sidebarNav, bottomNav]) {
+      expect(within(nav).getByRole('link', { name: /^shops$/i })).toHaveAttribute('href', '/app');
+      expect(within(nav).getByRole('link', { name: /^bookings$/i })).toHaveAttribute('href', '/app/bookings');
+      expect(within(nav).getByRole('link', { name: /^vehicles$/i })).toHaveAttribute('href', '/app/vehicles');
+      expect(within(nav).getByRole('link', { name: /^account$/i })).toHaveAttribute('href', '/account');
+    }
 
-    await user.click(screen.getAllByRole('button', { name: /sign out/i })[0]);
+    await user.click(within(bottomNav).getByRole('link', { name: /^account$/i }));
+    expect(await screen.findByRole('heading', { name: /^account$/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /change password/i })).toHaveAttribute('href', '/change-password');
+
+    await user.click(screen.getByRole('button', { name: /^logout$/i }));
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /skip the wait at the wash/i })).toBeInTheDocument();
     });

@@ -235,7 +235,7 @@ public class BookingService {
                 booking.getId(), null, BookingStatus.REQUESTED.name(),
                 BookingEventType.CREATED, customer.getId(), "Online booking requested.", null, now
         ));
-        return toResponse(booking, true, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), true, null, null, null);
     }
 
     @Transactional
@@ -256,10 +256,31 @@ public class BookingService {
             default -> bookingRepository.findByCustomerIdOrderByCreatedAtDesc(customerId, pageable);
         };
 
-        List<BookingDtos.BookingResponse> items = new ArrayList<>();
-        for (Booking b : result.getContent()) {
-            QueueMetrics metrics = computeMetricsIfActive(b, now);
-            items.add(toResponse(b, true, metrics.position(), metrics.waitRange(), null));
+        List<Booking> content = result.getContent();
+        if (content.isEmpty()) {
+            return new BookingDtos.PagedBookingsResponse(
+                    List.of(), result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
+        }
+
+        // Batch-fetch shop and service names once (zero N+1 queries).
+        Set<UUID> shopIds = new TreeSet<>();
+        Set<UUID> serviceIds = new TreeSet<>();
+        for (Booking b : content) {
+            shopIds.add(b.getShopId());
+            serviceIds.add(b.getServiceId());
+        }
+        Map<UUID, Shop> shopsById = new LinkedHashMap<>();
+        for (Shop s : shopRepository.findAllById(shopIds)) {
+            shopsById.put(s.getId(), s);
+        }
+        Map<UUID, String> serviceNamesById = loadServiceNames(serviceIds);
+
+        List<BookingDtos.BookingResponse> items = new ArrayList<>(content.size());
+        for (Booking b : content) {
+            Shop shop = shopsById.get(b.getShopId());
+            QueueMetrics metrics = computeMetricsIfActive(b, shop, now);
+            items.add(toResponse(b, shop, serviceNamesById.get(b.getServiceId()), true,
+                    metrics.position(), metrics.waitRange(), null));
         }
         return new BookingDtos.PagedBookingsResponse(
                 items, result.getNumber(), result.getSize(), result.getTotalElements(), result.getTotalPages());
@@ -277,10 +298,11 @@ public class BookingService {
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Booking not found."));
         boolean isCustomerOwner = verifyViewAccess(principal, shop, booking);
 
-        QueueMetrics metrics = computeMetricsIfActive(booking, now);
+        QueueMetrics metrics = computeMetricsIfActive(booking, shop, now);
         List<BookingDtos.BookingEventResponse> events = eventRepository.findByBookingIdOrderByCreatedAtAsc(bookingId)
                 .stream().map(BookingDtos.BookingEventResponse::from).toList();
-        return toResponse(booking, isCustomerOwner, metrics.position(), metrics.waitRange(), events);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), isCustomerOwner,
+                metrics.position(), metrics.waitRange(), events);
     }
 
     @Transactional
@@ -313,7 +335,7 @@ public class BookingService {
                 booking.getId(), from, BookingStatus.CANCELLED.name(),
                 BookingEventType.STATUS_CHANGE, principal.userId(), reason, null, now
         ));
-        return toResponse(booking, isCustomer, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), isCustomer, null, null, null);
     }
 
     @Transactional
@@ -377,7 +399,7 @@ public class BookingService {
 
         Booking booking = bookingRepository.findById(bookingId)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Booking not found."));
-        QueueMetrics metrics = computeMetricsIfActive(booking, now);
+        QueueMetrics metrics = computeMetricsIfActive(booking, shop, now);
         String startCode = visibleStartCode(booking, true);
 
         return new BookingDtos.PublicTrackingResponse(
@@ -452,7 +474,7 @@ public class BookingService {
                 booking.getId(), null, BookingStatus.WAITING.name(),
                 BookingEventType.CREATED, principal.userId(), "Staff walk-in added.", null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -474,9 +496,16 @@ public class BookingService {
         List<BookingDtos.BookingResponse> washing = new ArrayList<>();
         List<BookingDtos.BookingResponse> done = new ArrayList<>();
 
+        Set<UUID> serviceIds = new TreeSet<>();
+        for (Booking b : rows) {
+            serviceIds.add(b.getServiceId());
+        }
+        Map<UUID, String> serviceNamesById = loadServiceNames(serviceIds);
+
         for (Booking b : rows) {
             // Queue response must NEVER include startCode.
-            BookingDtos.BookingResponse dto = toResponse(b, false, null, null, null);
+            BookingDtos.BookingResponse dto = toResponse(b, shop, serviceNamesById.get(b.getServiceId()),
+                    false, null, null, null);
             switch (b.getStatus()) {
                 case REQUESTED -> requests.add(dto);
                 case ACCEPTED -> accepted.add(dto);
@@ -535,7 +564,7 @@ public class BookingService {
                 booking.getId(), BookingStatus.REQUESTED.name(), BookingStatus.ACCEPTED.name(),
                 BookingEventType.STATUS_CHANGE, principal.userId(), "Booking accepted.", null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -560,7 +589,7 @@ public class BookingService {
                 booking.getId(), BookingStatus.REQUESTED.name(), BookingStatus.REJECTED.name(),
                 BookingEventType.STATUS_CHANGE, principal.userId(), reason, null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -584,7 +613,7 @@ public class BookingService {
                 booking.getId(), BookingStatus.ACCEPTED.name(), BookingStatus.WAITING.name(),
                 BookingEventType.STATUS_CHANGE, principal.userId(), "Customer arrived.", null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -636,7 +665,7 @@ public class BookingService {
                 booking.getId(), booking.getStatus().name(), booking.getStatus().name(),
                 BookingEventType.VEHICLE_CORRECTED, principal.userId(), trimOrNull(req.note()), metadata, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional(noRollbackFor = ApiException.class)
@@ -700,7 +729,7 @@ public class BookingService {
                 bypassed ? (reason == null ? "Start code bypassed." : reason) : "Washing started.",
                 null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -722,7 +751,7 @@ public class BookingService {
                 booking.getId(), BookingStatus.WASHING.name(), BookingStatus.DONE.name(),
                 BookingEventType.STATUS_CHANGE, principal.userId(), "Wash completed.", null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -746,7 +775,7 @@ public class BookingService {
                 BookingEventType.STATUS_CHANGE, principal.userId(), "Paid via " + req.paidMode() + ".",
                 Map.of("paidMode", req.paidMode().name()), now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional
@@ -774,7 +803,7 @@ public class BookingService {
                 booking.getId(), BookingStatus.ACCEPTED.name(), BookingStatus.NO_SHOW.name(),
                 BookingEventType.STATUS_CHANGE, principal.userId(), note == null ? "Marked no-show." : note, null, now
         ));
-        return toResponse(booking, false, null, null, null);
+        return toResponse(booking, shop, resolveServiceName(booking.getServiceId()), false, null, null, null);
     }
 
     @Transactional(readOnly = true)
@@ -828,12 +857,8 @@ public class BookingService {
         }
     }
 
-    private QueueMetrics computeMetricsIfActive(Booking booking, Instant now) {
-        if (!booking.getStatus().isActiveCapacityHolding()) {
-            return new QueueMetrics(null, null);
-        }
-        Shop shop = shopRepository.findById(booking.getShopId()).orElse(null);
-        if (shop == null) {
+    private QueueMetrics computeMetricsIfActive(Booking booking, Shop shop, Instant now) {
+        if (!booking.getStatus().isActiveCapacityHolding() || shop == null) {
             return new QueueMetrics(null, null);
         }
         List<Booking> active = bookingRepository.findActiveForShop(shop.getId());
@@ -852,6 +877,21 @@ public class BookingService {
             }
         }
         return new QueueMetrics(position, wait);
+    }
+
+    private Map<UUID, String> loadServiceNames(Set<UUID> serviceIds) {
+        if (serviceIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<UUID, String> names = new LinkedHashMap<>();
+        for (ServiceEntity s : serviceRepository.findAllById(serviceIds)) {
+            names.put(s.getId(), s.getName());
+        }
+        return names;
+    }
+
+    private String resolveServiceName(UUID serviceId) {
+        return serviceRepository.findById(serviceId).map(ServiceEntity::getName).orElse(null);
     }
 
     private Shop lockApprovedShop(UUID shopId) {
@@ -969,12 +1009,16 @@ public class BookingService {
         return startCodeService.decrypt(booking.getStartCodeEncrypted());
     }
 
-    private BookingDtos.BookingResponse toResponse(Booking b, boolean includeStartCode, Integer position,
+    private BookingDtos.BookingResponse toResponse(Booking b, Shop shop, String serviceName,
+                                                   boolean includeStartCode, Integer position,
                                                    QueueWaitEstimator.WaitRange waitRange,
                                                    List<BookingDtos.BookingEventResponse> events) {
         return new BookingDtos.BookingResponse(
-                b.getId(), b.getShopId(), b.getCustomerId(), b.getGuestName(), b.getGuestPhone(),
-                b.getServiceId(), b.getSource(), b.getStatus(), b.getToken(), b.getVehicleType(),
+                b.getId(), b.getShopId(),
+                shop == null ? null : shop.getName(),
+                shop == null ? null : shop.getPhone(),
+                b.getCustomerId(), b.getGuestName(), b.getGuestPhone(),
+                b.getServiceId(), serviceName, b.getSource(), b.getStatus(), b.getToken(), b.getVehicleType(),
                 b.getVehicleNumber(), b.getPricePaise(), b.getDurationMin(), b.getSlotStart(), b.getSlotEnd(),
                 b.getRequestExpiresAt(), b.getAcceptedAt(), b.getArrivedAt(), b.getStartedAt(),
                 b.getFinishedAt(), b.getPaidAt(), b.getPaidMode(), b.getCancelledById(), b.getCancelReason(),

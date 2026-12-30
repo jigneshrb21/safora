@@ -109,13 +109,13 @@ export function ChangePasswordPage() {
                 await logout();
                 navigate('/login', { replace: true });
               } catch {
-                setErrorMessage('Could not sign out. Please try again.');
+                setErrorMessage('Could not logout. Please try again.');
               } finally {
                 setSigningOut(false);
               }
             }}
           >
-            {signingOut ? 'Signing out…' : 'Sign out'}
+            {signingOut ? 'Logging out…' : 'Logout'}
           </Button>
         </div>
       )}

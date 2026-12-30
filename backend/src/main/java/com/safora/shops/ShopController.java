@@ -38,11 +38,12 @@ public class ShopController {
             @RequestParam(required = false) Double lat,
             @RequestParam(required = false) Double lng,
             @RequestParam(required = false) String pinCode,
+            @RequestParam(required = false) String q,
             @RequestParam(required = false) VehicleType vehicle,
             @RequestParam(defaultValue = "nearest") String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
-        return ResponseEntity.ok(shopService.listApprovedShops(lat, lng, pinCode, vehicle, sort, page, size));
+        return ResponseEntity.ok(shopService.listApprovedShops(lat, lng, pinCode, q, vehicle, sort, page, size));
     }
 
     @GetMapping("/mine")

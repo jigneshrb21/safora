@@ -27,4 +27,14 @@ public interface ShopRepository extends JpaRepository<Shop, UUID> {
     List<Shop> findByStatus(ShopStatus status);
 
     List<Shop> findByStatusAndPinCode(ShopStatus status, String pinCode);
+
+    @Query("SELECT s FROM Shop s WHERE s.status = :status " +
+            "AND (:pinCode IS NULL OR s.pinCode = :pinCode) " +
+            "AND (:pattern IS NULL " +
+            "     OR LOWER(s.name) LIKE :pattern ESCAPE '\\' " +
+            "     OR LOWER(s.city) LIKE :pattern ESCAPE '\\' " +
+            "     OR LOWER(s.address) LIKE :pattern ESCAPE '\\')")
+    List<Shop> searchByStatusAndFilters(@Param("status") ShopStatus status,
+                                        @Param("pinCode") String pinCode,
+                                        @Param("pattern") String pattern);
 }

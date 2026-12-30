@@ -241,12 +241,12 @@ describe('Phase 6.1 auth bug regressions', () => {
         return mockJson({}, 404);
       });
 
-      const { unmount } = renderWithApp('/app');
-      expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
+      const { unmount } = renderWithApp('/account');
+      expect(await screen.findByRole('heading', { name: /^account$/i })).toBeInTheDocument();
 
-      await user.click(screen.getAllByRole('button', { name: /sign out/i })[0]);
-      expect(await screen.findByText('Could not sign out. Please try again.')).toBeInTheDocument();
-      expect(screen.getByTestId('pathname')).toHaveTextContent('/app');
+      await user.click(screen.getByRole('button', { name: /^logout$/i }));
+      expect(await screen.findByText('Could not logout. Please try again.')).toBeInTheDocument();
+      expect(screen.getByTestId('pathname')).toHaveTextContent('/account');
       unmount();
     }
   });
@@ -266,10 +266,10 @@ describe('Phase 6.1 auth bug regressions', () => {
         return mockJson({}, 404);
       });
 
-      const { unmount } = renderWithApp('/app');
-      expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
+      const { unmount } = renderWithApp('/account');
+      expect(await screen.findByRole('heading', { name: /^account$/i })).toBeInTheDocument();
 
-      await user.click(screen.getAllByRole('button', { name: /sign out/i })[0]);
+      await user.click(screen.getByRole('button', { name: /^logout$/i }));
       expect(await screen.findByRole('heading', { name: /skip the wait at the wash/i })).toBeInTheDocument();
       expect(screen.getByTestId('pathname')).toHaveTextContent('/');
       unmount();
@@ -290,8 +290,8 @@ describe('Phase 6.1 auth bug regressions', () => {
     renderWithApp('/change-password');
     expect(await screen.findByRole('heading', { name: /update your password/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /sign out/i }));
-    expect(await screen.findByText('Could not sign out. Please try again.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^logout$/i }));
+    expect(await screen.findByText('Could not logout. Please try again.')).toBeInTheDocument();
     expect(screen.getByTestId('pathname')).toHaveTextContent('/change-password');
   });
 
@@ -345,6 +345,9 @@ describe('Phase 6.1 auth bug regressions', () => {
       if (url === '/api/v1/auth/refresh') {
         return mockJson({ code: 'INVALID_TOKEN', message: 'No refresh', fields: {} }, 401);
       }
+      if (url.startsWith('/api/v1/shops?')) {
+        return mockJson({ items: [], page: 0, size: 50, totalElements: 0, totalPages: 0 });
+      }
       if (url === '/api/v1/auth/login') {
         loggedIn = true;
         return mockJson({ user: CUSTOMER_USER, expiresInSeconds: 900 });
@@ -357,7 +360,7 @@ describe('Phase 6.1 auth bug regressions', () => {
     await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
     await user.click(screen.getByRole('button', { name: /^login$/i }));
 
-    expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /find a wash/i })).toBeInTheDocument();
     expect(screen.getByTestId('pathname')).toHaveTextContent('/app');
   });
 

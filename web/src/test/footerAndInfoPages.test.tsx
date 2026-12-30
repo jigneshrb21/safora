@@ -92,7 +92,7 @@ describe('Site footer and public policy/support pages', () => {
     });
 
     renderAt('/app');
-    expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /find a wash/i })).toBeInTheDocument();
     expect(screen.queryByRole('navigation', { name: /footer navigation/i })).not.toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: /bottom navigation/i })).toBeInTheDocument();
   });

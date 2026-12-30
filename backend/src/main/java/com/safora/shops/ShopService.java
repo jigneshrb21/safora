@@ -209,18 +209,28 @@ public class ShopService {
 
     @Transactional
     public ShopDtos.PagedShopsResponse listApprovedShops(Double lat, Double lng, String pinCode,
-                                                         VehicleType vehicle, String sort, int page, int size) {
-        if (pinCode != null && !pinCode.isBlank() && !pinCode.matches("^[0-9]{6}$")) {
+                                                         String q, VehicleType vehicle, String sort, int page, int size) {
+        String normalizedPin = (pinCode == null || pinCode.isBlank()) ? null : pinCode.trim();
+        if (normalizedPin != null && !normalizedPin.matches("^[0-9]{6}$")) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "PIN code must be 6 digits.",
                     Map.of("pinCode", "Must be a 6-digit PIN code."));
         }
+        String normalizedQuery = (q == null || q.isBlank()) ? null : q.trim();
+        if (normalizedQuery != null && normalizedQuery.length() > 100) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR", "Search query is too long.",
+                    Map.of("q", "Must be 100 characters or fewer."));
+        }
+        String pattern = normalizedQuery == null
+                ? null
+                : "%" + escapeLikePattern(normalizedQuery.toLowerCase(Locale.ROOT)) + "%";
+
         int safePage = Math.max(0, page);
         int safeSize = Math.min(100, Math.max(1, size));
         Instant now = Instant.now();
 
-        List<Shop> shops = (pinCode != null && !pinCode.isBlank())
-                ? shopRepository.findByStatusAndPinCode(ShopStatus.APPROVED, pinCode)
-                : shopRepository.findByStatus(ShopStatus.APPROVED);
+        List<Shop> shops = (normalizedPin == null && pattern == null)
+                ? shopRepository.findByStatus(ShopStatus.APPROVED)
+                : shopRepository.searchByStatusAndFilters(ShopStatus.APPROVED, normalizedPin, pattern);
 
         if (shops.isEmpty()) {
             return new ShopDtos.PagedShopsResponse(List.of(), safePage, safeSize, 0, 0);
@@ -433,6 +443,13 @@ public class ShopService {
                 s.getOpenState(), s.getGstin(), onlineEnabled, rejectionReason,
                 hours.stream().map(ShopDtos.ShopHourResponse::from).toList()
         );
+    }
+
+    private static String escapeLikePattern(String value) {
+        return value
+                .replace("\\", "\\\\")
+                .replace("%", "\\%")
+                .replace("_", "\\_");
     }
 
     private static String normalizeGstin(String gstin) {
