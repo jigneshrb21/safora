@@ -1,6 +1,8 @@
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { WaveHeader } from '../components/WaveHeader';
+import { NavAuthActions, SaforaLogo, WaveBackdrop } from '../components/WaveHeader';
+import { WashHeroIllustration } from '../components/WashHeroIllustration';
 import { Card, StatusBadge } from '../components/ui';
 
 const STEPS = [
@@ -24,39 +26,99 @@ const STEPS = [
 const VEHICLES = ['Bike', 'Hatchback', 'Sedan', 'SUV'];
 
 export function LandingPage() {
+  const heroCtasRef = useRef<HTMLDivElement | null>(null);
+  const [heroCtasVisible, setHeroCtasVisible] = useState(true);
+  const [scrolled, setScrolled] = useState(false);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 12);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
+
+  useEffect(() => {
+    const target = heroCtasRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry) {
+          setHeroCtasVisible(entry.isIntersecting);
+        }
+      },
+      { threshold: 0.1 },
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
   return (
     <div className="min-h-svh bg-[var(--bg)]">
-      <WaveHeader>
-        <motion.div
-          initial={{ opacity: 0, y: 16 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.45, ease: 'easeOut' }}
-          className="max-w-2xl"
+      {/* Sticky navbar: on phones, hides Login/Signup while hero CTAs are visible */}
+      <div
+        className={`sticky top-0 z-30 transition-colors ${
+          scrolled
+            ? 'border-b border-[var(--line)] bg-white/95 backdrop-blur-sm'
+            : 'bg-[#d9f4fb]/90 backdrop-blur-[2px]'
+        }`}
+      >
+        <nav
+          aria-label="Main navigation"
+          className="mx-auto flex min-h-[64px] max-w-[1040px] items-center justify-between gap-3 px-5 py-2"
         >
-          <StatusBadge tone="aqua" label="Online booking & live walk-in queues" />
-          <h1 className="font-heading mt-5 text-[clamp(2.2rem,6vw,4.1rem)] font-extrabold text-[var(--ink)]">
-            Skip the wait at the wash.
-          </h1>
-          <p className="mt-4 max-w-[46ch] text-base text-[var(--mut)] sm:text-lg">
-            Book your car or bike wash, watch the live queue, and arrive when it is your turn. No online prepayment —
-            pay at the shop when your wash is done.
-          </p>
-          <div className="mt-7 flex flex-col gap-3 sm:flex-row">
-            <Link
-              to="/signup"
-              className="safora-btn-primary inline-flex min-h-[48px] items-center justify-center rounded-[11px] px-6 text-base font-semibold no-underline"
+          <SaforaLogo />
+          <NavAuthActions className={heroCtasVisible ? 'hidden sm:flex' : 'flex'} />
+        </nav>
+      </div>
+
+      <header className="safora-hero-bg relative overflow-hidden px-5 pb-28 pt-10 sm:pb-32 sm:pt-14">
+        <div className="relative z-10 mx-auto max-w-[1040px]">
+          <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
+            <motion.div
+              initial={{ opacity: 0, y: 16 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: 0.45, ease: 'easeOut' }}
+              className="max-w-xl"
             >
-              Create free account
-            </Link>
-            <Link
-              to="/login"
-              className="inline-flex min-h-[48px] items-center justify-center rounded-[11px] border border-[var(--line)] bg-white px-6 text-base font-semibold text-[var(--ink)] no-underline hover:bg-[var(--sky-soft)]"
+              <h1 className="font-heading text-[clamp(2.2rem,6vw,4rem)] font-extrabold text-[var(--ink)]">
+                Skip the wait at the wash.
+              </h1>
+              <p className="mt-4 max-w-[46ch] text-base text-[var(--mut)] sm:text-lg">
+                Book your car or bike wash, watch the live queue, and arrive when it is your turn. No online prepayment
+                — pay at the shop when your wash is done.
+              </p>
+              <div ref={heroCtasRef} className="mt-7 flex flex-col gap-3 sm:flex-row">
+                <Link
+                  to="/signup"
+                  className="safora-btn-primary inline-flex min-h-[48px] items-center justify-center rounded-[11px] px-7 text-base font-semibold no-underline"
+                >
+                  Signup
+                </Link>
+                <Link
+                  to="/login"
+                  className="inline-flex min-h-[48px] items-center justify-center rounded-[11px] border border-[var(--line)] bg-white px-7 text-base font-semibold text-[var(--ink)] no-underline hover:bg-[var(--sky-soft)]"
+                >
+                  Login
+                </Link>
+              </div>
+            </motion.div>
+
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96 }}
+              animate={{ opacity: 1, scale: 1 }}
+              transition={{ duration: 0.5, ease: 'easeOut', delay: 0.08 }}
+              className="hidden sm:block"
             >
-              Sign in to Safora
-            </Link>
+              <WashHeroIllustration />
+            </motion.div>
           </div>
-        </motion.div>
-      </WaveHeader>
+        </div>
+
+        <WaveBackdrop />
+      </header>
 
       <main className="relative z-10 mx-auto -mt-10 max-w-[1040px] space-y-6 px-5 pb-16">
         <section aria-labelledby="how-heading" className="grid gap-5 md:grid-cols-3">
@@ -81,7 +143,7 @@ export function LandingPage() {
         </section>
 
         <section aria-labelledby="options-heading" className="grid gap-5 md:grid-cols-2">
-          <Card className="space-y-4">
+          <Card className="flex flex-col justify-center space-y-4">
             <h2 id="options-heading" className="text-xl font-bold text-[var(--ink)]">
               Built for bikes and cars
             </h2>
@@ -92,20 +154,11 @@ export function LandingPage() {
               {VEHICLES.map((vehicle) => (
                 <span
                   key={vehicle}
-                  className="inline-flex min-h-[38px] items-center rounded-[11px] border border-[var(--line)] bg-[var(--sky-soft)] px-3.5 text-sm font-semibold text-[var(--ink)]"
+                  className="inline-flex min-h-[44px] items-center rounded-[11px] border border-[var(--line)] bg-[var(--sky-soft)] px-4 text-sm font-semibold text-[var(--ink)]"
                 >
                   {vehicle}
                 </span>
               ))}
-            </div>
-            <div className="pt-1">
-              <div className="flex items-center justify-between text-xs font-semibold text-[var(--mut)]">
-                <span>Live queue progress indicator</span>
-                <span>Text + color labels</span>
-              </div>
-              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--line)]">
-                <div className="safora-water-bar h-full w-3/5 rounded-full" />
-              </div>
             </div>
           </Card>
 
@@ -129,7 +182,7 @@ export function LandingPage() {
                 to="/login"
                 className="inline-flex min-h-[44px] items-center justify-center rounded-[11px] border border-[var(--line)] bg-white px-5 text-sm font-semibold text-[var(--ink)] no-underline hover:bg-[var(--sky-soft)]"
               >
-                Staff sign in
+                Staff login
               </Link>
             </div>
           </Card>

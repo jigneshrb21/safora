@@ -38,8 +38,8 @@ export function AdminTotpPage() {
     setFieldError(undefined);
     setSubmitting(true);
     try {
-      const user = await verifyAdminTotp(trimmed);
-      navigate(roleHomePath(user.role), { replace: true });
+      const nextUser = await verifyAdminTotp(trimmed);
+      navigate(roleHomePath(nextUser.role), { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {
         setIsWakingError(err.isWakingUp);
@@ -55,14 +55,16 @@ export function AdminTotpPage() {
 
   return (
     <div className="min-h-svh bg-[var(--bg)]">
-      <WaveHeader compact showAuthActions={false}>
+      <WaveHeader compact centered showAuthActions={false}>
         <div className="space-y-3">
-          <StatusBadge tone="blue" label="Admin two-step verification" />
+          <div className="flex justify-center">
+            <StatusBadge tone="blue" label="Admin two-step verification" />
+          </div>
           <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">
             Enter authenticator code
           </h1>
-          <p className="max-w-[42ch] text-sm text-[var(--mut)] sm:text-base">
-            Open your authenticator app and enter the 6-digit verification code to finish signing in.
+          <p className="mx-auto max-w-[38ch] text-sm text-[var(--mut)] sm:text-base">
+            Open your authenticator app and enter the 6-digit verification code to finish logging in.
           </p>
         </div>
       </WaveHeader>
@@ -90,7 +92,7 @@ export function AdminTotpPage() {
             />
 
             <Button type="submit" isLoading={submitting} className="w-full">
-              {submitting ? 'Verifying…' : 'Verify and sign in'}
+              {submitting ? 'Verifying…' : 'Verify and login'}
             </Button>
           </form>
 
@@ -100,7 +102,7 @@ export function AdminTotpPage() {
               onClick={clearMfaChallenge}
               className="font-semibold text-[var(--blue)] hover:underline"
             >
-              Back to sign in
+              Back to login
             </Link>
           </p>
         </Card>

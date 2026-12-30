@@ -83,14 +83,22 @@ describe('Web app auth and routing flows', () => {
     vi.restoreAllMocks();
   });
 
-  it('renders honest landing page without invented reviews or ratings', async () => {
+  it('renders clean landing page with Login/Signup copy, no badge, no progress bar, and no fake reviews', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       mockJson({ code: 'UNAUTHENTICATED', message: 'Not signed in', fields: {} }, 401),
     );
     renderAt('/');
 
     expect(await screen.findByRole('heading', { name: /skip the wait at the wash/i })).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/online booking & live walk-in queues/i);
+    expect(document.body.textContent).not.toMatch(/live queue progress indicator/i);
+    expect(document.body.textContent).not.toMatch(/text \+ color labels/i);
+    expect(document.body.textContent).not.toMatch(/sign in|sign up|create account|create free account/i);
     expect(document.body.textContent).not.toMatch(/stars|reviews|testimonials|5\.0|4\.9|10,000\+/i);
+    expect(screen.getByRole('link', { name: /staff login/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('link', { name: /^login$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByRole('link', { name: /^signup$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(document.querySelectorAll('.safora-wave-track')).toHaveLength(2);
   });
 
   it('validates signup and displays draft privacy notice before registering', async () => {
@@ -107,7 +115,8 @@ describe('Web app auth and routing flows', () => {
     });
 
     renderAt('/signup');
-    await user.click(screen.getByRole('button', { name: /create account/i }));
+    expect(screen.getByRole('heading', { name: /^signup$/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^signup$/i }));
     expect(await screen.findByText(/enter your full name/i)).toBeInTheDocument();
     expect(screen.getByText(/accept the draft privacy notice/i)).toBeInTheDocument();
 
@@ -122,7 +131,7 @@ describe('Web app auth and routing flows', () => {
     await user.type(screen.getByLabelText(/email address/i), 'aarav@example.com');
     await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
     await user.click(screen.getByRole('checkbox'));
-    await user.click(screen.getByRole('button', { name: /create account/i }));
+    await user.click(screen.getByRole('button', { name: /^signup$/i }));
 
     expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
@@ -148,14 +157,14 @@ describe('Web app auth and routing flows', () => {
     renderAt('/login');
     await user.type(screen.getByLabelText(/phone or email/i), 'admin@example.com');
     await user.type(screen.getByLabelText(/^password$/i), 'AdminPassword123!');
-    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+    await user.click(screen.getByRole('button', { name: /^login$/i }));
 
     expect(await screen.findByRole('heading', { name: /enter authenticator code/i })).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
     expect(sessionStorage.length).toBe(0);
 
     await user.type(screen.getByLabelText(/6-digit totp code/i), '123456');
-    await user.click(screen.getByRole('button', { name: /verify and sign in/i }));
+    await user.click(screen.getByRole('button', { name: /verify and login/i }));
 
     expect(await screen.findByRole('heading', { name: /admin console/i })).toBeInTheDocument();
   });
@@ -165,7 +174,7 @@ describe('Web app auth and routing flows', () => {
       mockJson({ code: 'UNAUTHENTICATED', message: 'No session', fields: {} }, 401),
     );
     renderAt('/login/admin-totp');
-    expect(await screen.findByRole('heading', { name: /^sign in$/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^login$/i })).toBeInTheDocument();
   });
 
   it('forces staff with mustChangePassword onto /change-password and clears after update', async () => {
@@ -194,7 +203,7 @@ describe('Web app auth and routing flows', () => {
     expect(await screen.findByRole('heading', { name: /partner workspace/i })).toBeInTheDocument();
   });
 
-  it('prevents customer from accessing /admin or /partner and supports logout', async () => {
+  it('prevents customer from accessing /admin, renders AppShell nav with existing pages only, and supports logout', async () => {
     const user = userEvent.setup();
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
@@ -210,7 +219,14 @@ describe('Web app auth and routing flows', () => {
     renderAt('/admin');
     expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /sign out/i }));
+    const sidebarNav = screen.getByRole('navigation', { name: /workspace navigation/i });
+    const bottomNav = screen.getByRole('navigation', { name: /bottom navigation/i });
+    expect(within(sidebarNav).getByRole('link', { name: /home/i })).toHaveAttribute('href', '/app');
+    expect(within(sidebarNav).getByRole('link', { name: /password/i })).toHaveAttribute('href', '/change-password');
+    expect(within(bottomNav).getByRole('link', { name: /home/i })).toHaveAttribute('href', '/app');
+    expect(within(bottomNav).getByRole('link', { name: /password/i })).toHaveAttribute('href', '/change-password');
+
+    await user.click(screen.getAllByRole('button', { name: /sign out/i })[0]);
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: /skip the wait at the wash/i })).toBeInTheDocument();
     });
@@ -232,7 +248,7 @@ describe('Web app auth and routing flows', () => {
     renderAt('/login');
     await user.type(screen.getByLabelText(/phone or email/i), '9876543210');
     await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
-    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+    await user.click(screen.getByRole('button', { name: /^login$/i }));
 
     expect((await screen.findAllByText(/server is waking up/i)).length).toBeGreaterThanOrEqual(1);
   });

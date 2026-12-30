@@ -1,69 +1,23 @@
-import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
+import { AppShell } from '../components/AppShell';
 import { WaveHeader } from '../components/WaveHeader';
-import { Alert, Button, Card, StatusBadge } from '../components/ui';
+import { Card } from '../components/ui';
 
-function RoleShell({
-  badge,
-  badgeTone,
+function RoleHomeContent({
   title,
   description,
   nextStepNote,
 }: {
-  badge: string;
-  badgeTone: 'blue' | 'aqua' | 'ok';
   title: string;
   description: string;
   nextStepNote: string;
 }) {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
-  const [signingOut, setSigningOut] = useState(false);
-  const [logoutError, setLogoutError] = useState<string | null>(null);
-
-  async function handleLogout() {
-    setLogoutError(null);
-    setSigningOut(true);
-    try {
-      await logout();
-      navigate('/', { replace: true });
-    } catch {
-      setLogoutError('Could not sign out. Please try again.');
-    } finally {
-      setSigningOut(false);
-    }
-  }
+  const { user } = useAuth();
 
   return (
-    <div className="min-h-svh bg-[var(--bg)]">
-      <WaveHeader compact showAuthActions={false}>
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="space-y-2.5">
-            <StatusBadge tone={badgeTone} label={badge} />
-            <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">{title}</h1>
-            <p className="max-w-[48ch] text-sm text-[var(--mut)] sm:text-base">{description}</p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <Link
-              to="/change-password"
-              className="inline-flex min-h-[44px] items-center rounded-[11px] border border-[var(--line)] bg-white px-4 text-sm font-semibold text-[var(--ink)] no-underline hover:bg-[var(--sky-soft)]"
-            >
-              Change password
-            </Link>
-            <Button variant="secondary" isLoading={signingOut} onClick={() => void handleLogout()}>
-              {signingOut ? 'Signing out…' : 'Sign out'}
-            </Button>
-          </div>
-        </div>
-      </WaveHeader>
-
-      <main className="relative z-10 mx-auto -mt-12 grid max-w-[1040px] gap-5 px-5 pb-16 md:grid-cols-2">
-        {logoutError && (
-          <div className="md:col-span-2">
-            <Alert tone="error">{logoutError}</Alert>
-          </div>
-        )}
+    <AppShell title={title} description={description}>
+      <div className="grid gap-5 md:grid-cols-2">
         <Card animated className="space-y-3">
           <h2 className="text-lg font-bold text-[var(--ink)]">Account summary</h2>
           <dl className="space-y-2 text-sm">
@@ -92,16 +46,14 @@ function RoleShell({
           <h2 className="text-lg font-bold text-[var(--ink)]">Coming next</h2>
           <p className="text-sm text-[var(--mut)]">{nextStepNote}</p>
         </Card>
-      </main>
-    </div>
+      </div>
+    </AppShell>
   );
 }
 
 export function CustomerHomePage() {
   return (
-    <RoleShell
-      badge="Customer"
-      badgeTone="aqua"
+    <RoleHomeContent
       title="Your Safora account"
       description="You are signed in as a customer. Protected cookie authentication is active."
       nextStepNote="Shop discovery, map view, slot booking, live tokens, and wash history will be added in Step 6.2."
@@ -111,9 +63,7 @@ export function CustomerHomePage() {
 
 export function PartnerHomePage() {
   return (
-    <RoleShell
-      badge="Partner"
-      badgeTone="blue"
+    <RoleHomeContent
       title="Partner workspace"
       description="You are signed in to the shop partner workspace."
       nextStepNote="Shop setup, service rates, live queue controls, walk-ins, earnings, and staff management will be added in Step 6.3."
@@ -123,9 +73,7 @@ export function PartnerHomePage() {
 
 export function AdminHomePage() {
   return (
-    <RoleShell
-      badge="Admin (2FA verified)"
-      badgeTone="ok"
+    <RoleHomeContent
       title="Admin console"
       description="You are signed in with TOTP two-step verification."
       nextStepNote="Shop review, private document links, approval actions, and fee management will be added in Step 6.4."
@@ -136,9 +84,9 @@ export function AdminHomePage() {
 export function NotFoundPage() {
   return (
     <div className="min-h-svh bg-[var(--bg)]">
-      <WaveHeader compact>
+      <WaveHeader compact centered>
         <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)]">Page not found</h1>
-        <p className="mt-2 text-sm text-[var(--mut)]">The page you opened does not exist.</p>
+        <p className="mx-auto mt-2 text-sm text-[var(--mut)]">The page you opened does not exist.</p>
       </WaveHeader>
       <main className="relative z-10 mx-auto -mt-12 max-w-md px-5 pb-16">
         <Card className="space-y-4 text-center">

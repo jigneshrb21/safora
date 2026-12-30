@@ -97,7 +97,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!mfaChallengeToken) {
         throw new ApiError(401, {
           code: 'INVALID_TOKEN',
-          message: 'Your sign-in session expired. Please enter your password again.',
+          message: 'Your login session expired. Please enter your password again.',
           fields: {},
         });
       }

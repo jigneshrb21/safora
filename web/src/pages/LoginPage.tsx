@@ -56,7 +56,7 @@ export function LoginPage() {
         setFieldErrors(err.fields);
         setErrorMessage(err.message);
       } else {
-        setErrorMessage('Unable to sign in right now. Please try again.');
+        setErrorMessage('Unable to login right now. Please try again.');
       }
     } finally {
       setSubmitting(false);
@@ -65,9 +65,9 @@ export function LoginPage() {
 
   return (
     <div className="min-h-svh bg-[var(--bg)]">
-      <WaveHeader compact showAuthActions={false}>
-        <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">Sign in</h1>
-        <p className="mt-2 max-w-[42ch] text-sm text-[var(--mut)] sm:text-base">
+      <WaveHeader compact centered showAuthActions={false}>
+        <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">Login</h1>
+        <p className="mx-auto mt-2 max-w-[38ch] text-sm text-[var(--mut)] sm:text-base">
           Use your phone number or email address to access your Safora account.
         </p>
       </WaveHeader>
@@ -103,14 +103,14 @@ export function LoginPage() {
             />
 
             <Button type="submit" isLoading={submitting} className="w-full">
-              {submitting ? 'Signing in…' : 'Sign in'}
+              {submitting ? 'Logging in…' : 'Login'}
             </Button>
           </form>
 
           <p className="border-t border-[var(--line)] pt-4 text-center text-sm text-[var(--mut)]">
             New to Safora?{' '}
             <Link to="/signup" className="font-semibold text-[var(--blue)] hover:underline">
-              Create an account
+              Signup
             </Link>
           </p>
         </Card>

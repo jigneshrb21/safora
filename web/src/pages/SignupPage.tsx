@@ -69,7 +69,7 @@ export function SignupPage() {
         setFieldErrors(err.fields);
         setErrorMessage(err.message);
       } else {
-        setErrorMessage('Unable to create your account right now. Please try again.');
+        setErrorMessage('Unable to signup right now. Please try again.');
       }
     } finally {
       setSubmitting(false);
@@ -78,10 +78,10 @@ export function SignupPage() {
 
   return (
     <div className="min-h-svh bg-[var(--bg)]">
-      <WaveHeader compact showAuthActions={false}>
-        <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">Create account</h1>
-        <p className="mt-2 max-w-[44ch] text-sm text-[var(--mut)] sm:text-base">
-          Sign up as a customer to book washes, or as a shop owner to manage your wash queue.
+      <WaveHeader compact centered showAuthActions={false}>
+        <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">Signup</h1>
+        <p className="mx-auto mt-2 max-w-[38ch] text-sm text-[var(--mut)] sm:text-base">
+          Signup as a customer to book washes, or as a shop owner to manage your wash queue.
         </p>
       </WaveHeader>
 
@@ -193,14 +193,14 @@ export function SignupPage() {
             </div>
 
             <Button type="submit" isLoading={submitting} className="w-full">
-              {submitting ? 'Creating account…' : 'Create account'}
+              {submitting ? 'Signing up…' : 'Signup'}
             </Button>
           </form>
 
           <p className="border-t border-[var(--line)] pt-4 text-center text-sm text-[var(--mut)]">
             Already have an account?{' '}
             <Link to="/login" className="font-semibold text-[var(--blue)] hover:underline">
-              Sign in
+              Login
             </Link>
           </p>
         </Card>

@@ -244,7 +244,7 @@ describe('Phase 6.1 auth bug regressions', () => {
       const { unmount } = renderWithApp('/app');
       expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: /sign out/i }));
+      await user.click(screen.getAllByRole('button', { name: /sign out/i })[0]);
       expect(await screen.findByText('Could not sign out. Please try again.')).toBeInTheDocument();
       expect(screen.getByTestId('pathname')).toHaveTextContent('/app');
       unmount();
@@ -269,7 +269,7 @@ describe('Phase 6.1 auth bug regressions', () => {
       const { unmount } = renderWithApp('/app');
       expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
 
-      await user.click(screen.getByRole('button', { name: /sign out/i }));
+      await user.click(screen.getAllByRole('button', { name: /sign out/i })[0]);
       expect(await screen.findByRole('heading', { name: /skip the wait at the wash/i })).toBeInTheDocument();
       expect(screen.getByTestId('pathname')).toHaveTextContent('/');
       unmount();
@@ -328,7 +328,7 @@ describe('Phase 6.1 auth bug regressions', () => {
     });
 
     renderWithApp('/app');
-    expect(await screen.findByRole('heading', { name: /^sign in$/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^login$/i })).toBeInTheDocument();
     expect(screen.getByTestId('pathname')).toHaveTextContent('/login');
   });
 
@@ -355,7 +355,7 @@ describe('Phase 6.1 auth bug regressions', () => {
     renderWithApp('/login');
     await user.type(screen.getByLabelText(/phone or email/i), '9876543210');
     await user.type(screen.getByLabelText(/^password$/i), 'Password123!');
-    await user.click(screen.getByRole('button', { name: /^sign in$/i }));
+    await user.click(screen.getByRole('button', { name: /^login$/i }));
 
     expect(await screen.findByRole('heading', { name: /your safora account/i })).toBeInTheDocument();
     expect(screen.getByTestId('pathname')).toHaveTextContent('/app');
