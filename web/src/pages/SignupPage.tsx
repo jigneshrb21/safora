@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../lib/apiClient';
 import { roleHomePath } from '../lib/types';
 import { WaveHeader } from '../components/WaveHeader';
+import { SiteFooter } from '../components/SiteFooter';
 import { PrivacyNoticeDialog } from '../components/PrivacyNoticeDialog';
 import { Alert, Button, Card, Input, PasswordInput } from '../components/ui';
 
@@ -77,7 +78,7 @@ export function SignupPage() {
   }
 
   return (
-    <div className="min-h-svh bg-[var(--bg)]">
+    <div className="flex min-h-svh flex-col bg-[var(--bg)]">
       <WaveHeader compact centered showAuthActions={false}>
         <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)] sm:text-4xl">Signup</h1>
         <p className="mx-auto mt-2 max-w-[38ch] text-sm text-[var(--mut)] sm:text-base">
@@ -85,7 +86,7 @@ export function SignupPage() {
         </p>
       </WaveHeader>
 
-      <main className="relative z-10 mx-auto -mt-12 max-w-md px-5 pb-16">
+      <main className="relative z-10 mx-auto -mt-12 w-full max-w-md flex-1 px-5 pb-16">
         <Card animated className="space-y-5">
           {errorMessage && (
             <Alert tone={isWakingError ? 'warning' : 'error'} title={isWakingError ? 'Server is waking up' : undefined}>
@@ -207,6 +208,7 @@ export function SignupPage() {
       </main>
 
       <PrivacyNoticeDialog open={privacyOpen} onClose={() => setPrivacyOpen(false)} />
+      <SiteFooter />
     </div>
   );
 }

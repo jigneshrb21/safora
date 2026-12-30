@@ -4,6 +4,7 @@ import { useAuth } from '../auth/AuthContext';
 import { ApiError } from '../lib/apiClient';
 import { roleHomePath } from '../lib/types';
 import { WaveHeader } from '../components/WaveHeader';
+import { SiteFooter } from '../components/SiteFooter';
 import { Alert, Button, Card, Input, StatusBadge } from '../components/ui';
 
 export function AdminTotpPage() {
@@ -54,7 +55,7 @@ export function AdminTotpPage() {
   }
 
   return (
-    <div className="min-h-svh bg-[var(--bg)]">
+    <div className="flex min-h-svh flex-col bg-[var(--bg)]">
       <WaveHeader compact centered showAuthActions={false}>
         <div className="space-y-3">
           <div className="flex justify-center">
@@ -69,7 +70,7 @@ export function AdminTotpPage() {
         </div>
       </WaveHeader>
 
-      <main className="relative z-10 mx-auto -mt-12 max-w-md px-5 pb-16">
+      <main className="relative z-10 mx-auto -mt-12 w-full max-w-md flex-1 px-5 pb-16">
         <Card animated className="space-y-5">
           {errorMessage && (
             <Alert tone={isWakingError ? 'warning' : 'error'} title={isWakingError ? 'Server is waking up' : undefined}>
@@ -107,6 +108,8 @@ export function AdminTotpPage() {
           </p>
         </Card>
       </main>
+
+      <SiteFooter />
     </div>
   );
 }

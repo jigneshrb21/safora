@@ -1,5 +1,23 @@
 import { Button, Card, StatusBadge } from './ui';
 
+export function PrivacyNoticeContent() {
+  return (
+    <div className="space-y-4">
+      <p className="text-sm text-[var(--mut)]">
+        This notice is a placeholder draft for testing only and is not a final legal policy. Do not treat it as final
+        terms.
+      </p>
+
+      <ul className="list-disc space-y-1.5 pl-5 text-sm text-[var(--ink)]">
+        <li>Account details collected during signup: name, phone number, email address, and role.</li>
+        <li>Login sessions use secure same-origin cookies so tokens are not stored in browser storage.</li>
+        <li>Shop verification documents (when used by owners) are kept private; Aadhaar numbers are not collected.</li>
+        <li>A finalized privacy notice will be published before public launch.</li>
+      </ul>
+    </div>
+  );
+}
+
 export function PrivacyNoticeDialog({
   open,
   onClose,
@@ -28,17 +46,7 @@ export function PrivacyNoticeDialog({
             <StatusBadge tone="warn" label="Draft for testing" />
           </div>
 
-          <p className="text-sm text-[var(--mut)]">
-            This notice is a placeholder draft for testing only and is not a final legal policy. Do not treat it as
-            final terms.
-          </p>
-
-          <ul className="list-disc space-y-1.5 pl-5 text-sm text-[var(--ink)]">
-            <li>Account details collected during sign-up: name, phone number, email address, and role.</li>
-            <li>Sign-in sessions use secure same-origin cookies so tokens are not stored in browser storage.</li>
-            <li>Shop verification documents (when used by owners) are kept private; Aadhaar numbers are not collected.</li>
-            <li>A finalized privacy notice will be published before public launch.</li>
-          </ul>
+          <PrivacyNoticeContent />
 
           <Button className="w-full" onClick={onClose}>
             Close notice

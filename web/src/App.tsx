@@ -11,6 +11,12 @@ import { AdminTotpPage } from './pages/AdminTotpPage';
 import { SignupPage } from './pages/SignupPage';
 import { ChangePasswordPage } from './pages/ChangePasswordPage';
 import {
+  PrivacyPage,
+  RefundPolicyPage,
+  SupportPage,
+  TermsPage,
+} from './pages/PublicInfoPages';
+import {
   AdminHomePage,
   CustomerHomePage,
   NotFoundPage,
@@ -36,6 +42,10 @@ export function AppRoutes() {
         <Route path="/login" element={<LoginPage />} />
         <Route path="/login/admin-totp" element={<AdminTotpPage />} />
         <Route path="/signup" element={<SignupPage />} />
+        <Route path="/support" element={<SupportPage />} />
+        <Route path="/privacy" element={<PrivacyPage />} />
+        <Route path="/terms" element={<TermsPage />} />
+        <Route path="/refund-policy" element={<RefundPolicyPage />} />
 
         <Route
           path="/change-password"

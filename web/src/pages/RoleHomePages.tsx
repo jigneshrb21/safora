@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext';
 import { AppShell } from '../components/AppShell';
+import { SiteFooter } from '../components/SiteFooter';
 import { WaveHeader } from '../components/WaveHeader';
 import { Card } from '../components/ui';
 
@@ -83,12 +84,12 @@ export function AdminHomePage() {
 
 export function NotFoundPage() {
   return (
-    <div className="min-h-svh bg-[var(--bg)]">
+    <div className="flex min-h-svh flex-col bg-[var(--bg)]">
       <WaveHeader compact centered>
         <h1 className="font-heading text-3xl font-extrabold text-[var(--ink)]">Page not found</h1>
         <p className="mx-auto mt-2 text-sm text-[var(--mut)]">The page you opened does not exist.</p>
       </WaveHeader>
-      <main className="relative z-10 mx-auto -mt-12 max-w-md px-5 pb-16">
+      <main className="relative z-10 mx-auto -mt-12 w-full max-w-md flex-1 px-5 pb-16">
         <Card className="space-y-4 text-center">
           <p className="text-sm text-[var(--mut)]">Go back to the Safora home page to continue.</p>
           <Link
@@ -99,6 +100,7 @@ export function NotFoundPage() {
           </Link>
         </Card>
       </main>
+      <SiteFooter />
     </div>
   );
 }

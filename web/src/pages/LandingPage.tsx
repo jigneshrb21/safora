@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { NavAuthActions, SaforaLogo, WaveBackdrop } from '../components/WaveHeader';
+import { SiteFooter } from '../components/SiteFooter';
 import { WashHeroIllustration } from '../components/WashHeroIllustration';
 import { Card, StatusBadge } from '../components/ui';
 
@@ -149,12 +150,7 @@ export function LandingPage() {
         </section>
       </main>
 
-      <footer className="border-t border-[var(--line)] bg-white px-5 py-6">
-        <div className="mx-auto flex max-w-[1040px] flex-col items-start justify-between gap-2 text-sm text-[var(--mut)] sm:flex-row sm:items-center">
-          <p className="font-heading font-extrabold text-[var(--blue)]">Safora</p>
-          <p>Car and bike wash booking &amp; queue management.</p>
-        </div>
-      </footer>
+      <SiteFooter />
     </div>
   );
 }
