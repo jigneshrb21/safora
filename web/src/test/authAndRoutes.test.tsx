@@ -95,9 +95,13 @@ describe('Web app auth and routing flows', () => {
     expect(document.body.textContent).not.toMatch(/text \+ color labels/i);
     expect(document.body.textContent).not.toMatch(/sign in|sign up|create account|create free account/i);
     expect(document.body.textContent).not.toMatch(/stars|reviews|testimonials|5\.0|4\.9|10,000\+/i);
-    expect(screen.getByRole('link', { name: /staff login/i })).toBeInTheDocument();
-    expect(screen.getAllByRole('link', { name: /^login$/i }).length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByRole('link', { name: /^signup$/i }).length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByRole('link', { name: /staff login/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /register your shop/i })).toHaveAttribute('href', '/signup?role=OWNER');
+    expect(screen.getAllByRole('link', { name: /^login$/i })).toHaveLength(1);
+    expect(screen.getAllByRole('link', { name: /^signup$/i })).toHaveLength(1);
+    const nav = screen.getByRole('navigation', { name: /main navigation/i });
+    expect(within(nav).getByRole('link', { name: /^login$/i })).toBeInTheDocument();
+    expect(within(nav).getByRole('link', { name: /^signup$/i })).toBeInTheDocument();
     expect(document.querySelectorAll('.safora-wave-track')).toHaveLength(2);
   });
 

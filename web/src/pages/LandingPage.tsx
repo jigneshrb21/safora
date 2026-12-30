@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { NavAuthActions, SaforaLogo, WaveBackdrop } from '../components/WaveHeader';
@@ -26,8 +26,6 @@ const STEPS = [
 const VEHICLES = ['Bike', 'Hatchback', 'Sedan', 'SUV'];
 
 export function LandingPage() {
-  const heroCtasRef = useRef<HTMLDivElement | null>(null);
-  const [heroCtasVisible, setHeroCtasVisible] = useState(true);
   const [scrolled, setScrolled] = useState(false);
 
   useEffect(() => {
@@ -37,27 +35,9 @@ export function LandingPage() {
     return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
-  useEffect(() => {
-    const target = heroCtasRef.current;
-    if (!target || typeof IntersectionObserver === 'undefined') {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        const entry = entries[0];
-        if (entry) {
-          setHeroCtasVisible(entry.isIntersecting);
-        }
-      },
-      { threshold: 0.1 },
-    );
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <div className="min-h-svh bg-[var(--bg)]">
-      {/* Sticky navbar: on phones, hides Login/Signup while hero CTAs are visible */}
+      {/* Sticky navbar: Login and Signup stay visible and reachable on all screen sizes */}
       <div
         className={`sticky top-0 z-30 transition-colors ${
           scrolled
@@ -70,13 +50,13 @@ export function LandingPage() {
           className="mx-auto flex min-h-[64px] max-w-[1040px] items-center justify-between gap-3 px-5 py-2"
         >
           <SaforaLogo />
-          <NavAuthActions className={heroCtasVisible ? 'hidden sm:flex' : 'flex'} />
+          <NavAuthActions />
         </nav>
       </div>
 
-      <header className="safora-hero-bg relative overflow-hidden px-5 pb-28 pt-10 sm:pb-32 sm:pt-14">
+      <header className="safora-hero-bg relative overflow-hidden px-5 pb-24 pt-8 sm:pb-28 sm:pt-12">
         <div className="relative z-10 mx-auto max-w-[1040px]">
-          <div className="grid items-center gap-10 lg:grid-cols-2 lg:gap-12">
+          <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -90,20 +70,6 @@ export function LandingPage() {
                 Book your car or bike wash, watch the live queue, and arrive when it is your turn. No online prepayment
                 — pay at the shop when your wash is done.
               </p>
-              <div ref={heroCtasRef} className="mt-7 flex flex-col gap-3 sm:flex-row">
-                <Link
-                  to="/signup"
-                  className="safora-btn-primary inline-flex min-h-[48px] items-center justify-center rounded-[11px] px-7 text-base font-semibold no-underline"
-                >
-                  Signup
-                </Link>
-                <Link
-                  to="/login"
-                  className="inline-flex min-h-[48px] items-center justify-center rounded-[11px] border border-[var(--line)] bg-white px-7 text-base font-semibold text-[var(--ink)] no-underline hover:bg-[var(--sky-soft)]"
-                >
-                  Login
-                </Link>
-              </div>
             </motion.div>
 
             <motion.div
@@ -177,12 +143,6 @@ export function LandingPage() {
                 className="safora-btn-primary inline-flex min-h-[44px] items-center justify-center rounded-[11px] px-5 text-sm font-semibold no-underline"
               >
                 Register your shop
-              </Link>
-              <Link
-                to="/login"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-[11px] border border-[var(--line)] bg-white px-5 text-sm font-semibold text-[var(--ink)] no-underline hover:bg-[var(--sky-soft)]"
-              >
-                Staff login
               </Link>
             </div>
           </Card>
