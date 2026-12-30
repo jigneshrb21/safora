@@ -93,13 +93,48 @@ function navItemsForRole(role: UserRole): NavItem[] {
     ];
   }
 
-  if (role === 'STAFF' || role === 'OWNER') {
+  if (role === 'OWNER') {
     return [
       {
         to: '/partner',
         label: 'Queue',
         Icon: CalendarIcon,
         matches: (p) => p === '/partner' || p.startsWith('/partner/onboarding'),
+      },
+      {
+        to: '/partner/shop',
+        label: 'Shop',
+        Icon: ShopsIcon,
+        matches: (p) => p === '/partner/shop',
+      },
+      {
+        to: '/partner/staff',
+        label: 'Staff',
+        Icon: UserIcon,
+        matches: (p) => p === '/partner/staff',
+      },
+      {
+        to: '/partner/earnings',
+        label: 'Earnings',
+        Icon: CarIcon,
+        matches: (p) => p === '/partner/earnings',
+      },
+      {
+        to: '/account',
+        label: 'Account',
+        Icon: UserIcon,
+        matches: (p) => p === '/account' || p === '/change-password',
+      },
+    ];
+  }
+
+  if (role === 'STAFF') {
+    return [
+      {
+        to: '/partner',
+        label: 'Queue',
+        Icon: CalendarIcon,
+        matches: (p) => p === '/partner',
       },
       {
         to: '/account',
@@ -228,7 +263,13 @@ export function AppShell({
         className="fixed inset-x-0 bottom-0 z-30 border-t border-[var(--line)] bg-white/95 pb-[env(safe-area-inset-bottom,0px)] backdrop-blur-sm lg:hidden"
       >
         <div
-          className={`mx-auto grid max-w-lg ${navItems.length === 4 ? 'grid-cols-4' : 'grid-cols-2'}`}
+          className={`mx-auto grid max-w-lg ${
+            navItems.length === 5
+              ? 'grid-cols-5'
+              : navItems.length === 4
+                ? 'grid-cols-4'
+                : 'grid-cols-2'
+          }`}
         >
           {navItems.map(({ to, label, Icon, matches }) => {
             const active = matches(pathname);

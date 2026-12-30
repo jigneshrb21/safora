@@ -19,6 +19,9 @@ import { CustomerVehiclesPage } from './pages/CustomerVehiclesPage';
 import { PublicTrackingPage, PublicWalkInPage } from './pages/PublicWalkInPages';
 import { PartnerOnboardingPage } from './pages/PartnerOnboardingPage';
 import { PartnerQueuePage } from './pages/PartnerQueuePage';
+import { OwnerShopPage } from './pages/OwnerShopPage';
+import { OwnerStaffPage } from './pages/OwnerStaffPage';
+import { OwnerEarningsPage } from './pages/OwnerEarningsPage';
 import {
   PrivacyPage,
   RefundPolicyPage,
@@ -125,6 +128,30 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['OWNER']}>
               <PartnerOnboardingPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/partner/shop"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER']}>
+              <OwnerShopPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/partner/staff"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER']}>
+              <OwnerStaffPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/partner/earnings"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER']}>
+              <OwnerEarningsPage />
             </ProtectedRoute>
           }
         />
