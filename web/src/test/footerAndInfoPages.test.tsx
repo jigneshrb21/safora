@@ -97,16 +97,22 @@ describe('Site footer and public policy/support pages', () => {
     expect(screen.getByRole('navigation', { name: /bottom navigation/i })).toBeInTheDocument();
   });
 
-  it('renders honest Support page without invented contact details', async () => {
+  it('renders Support page with tel and mailto links from config', async () => {
     vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
       mockJson({ code: 'UNAUTHENTICATED', message: 'Not signed in', fields: {} }, 401),
     );
 
     renderAt('/support');
     expect(await screen.findByRole('heading', { name: /support & help/i })).toBeInTheDocument();
-    expect(screen.getByText('Contact details coming soon')).toBeInTheDocument();
-    const mainText = screen.getByRole('main').textContent ?? '';
-    expect(mainText).not.toMatch(/@|pvt\.?\s*ltd|\+91|\d{10}/i);
+    expect(screen.queryByText(/contact details coming soon/i)).not.toBeInTheDocument();
+
+    const phoneLink = screen.getByRole('link', { name: '9322249207' });
+    expect(phoneLink).toHaveAttribute('href', 'tel:+919322249207');
+    expect(phoneLink).toHaveClass('min-h-[44px]');
+
+    const emailLink = screen.getByRole('link', { name: 'jigneshrb21@gmail.com' });
+    expect(emailLink).toHaveAttribute('href', 'mailto:jigneshrb21@gmail.com');
+    expect(emailLink).toHaveClass('min-h-[44px]');
   });
 
   it('marks legal pages Draft for testing and reuses privacy notice & direct-pay refund facts', async () => {

@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { WaveHeader } from '../components/WaveHeader';
 import { SiteFooter } from '../components/SiteFooter';
 import { PrivacyNoticeContent } from '../components/PrivacyNoticeDialog';
+import { SUPPORT_CONTACT } from '../config/support';
 import { Card, StatusBadge } from '../components/ui';
 
 function PublicInfoLayout({
@@ -55,10 +56,31 @@ export function SupportPage() {
       subtitle="Guidance for booking car and bike washes on Safora."
     >
       <div className="space-y-3 text-sm text-[var(--ink)]">
-        <p className="font-semibold">Contact details coming soon</p>
-        <p className="text-[var(--mut)]">
-          Support email, phone, and hours will be published before public launch.
-        </p>
+        <h2 className="text-base font-bold text-[var(--ink)]">Contact us</h2>
+        <dl className="space-y-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <dt className="min-w-14 text-[var(--mut)]">Phone</dt>
+            <dd>
+              <a
+                href={SUPPORT_CONTACT.phoneHref}
+                className="inline-flex min-h-[44px] items-center font-semibold text-[var(--blue)] hover:underline"
+              >
+                {SUPPORT_CONTACT.phoneDisplay}
+              </a>
+            </dd>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <dt className="min-w-14 text-[var(--mut)]">Email</dt>
+            <dd>
+              <a
+                href={SUPPORT_CONTACT.emailHref}
+                className="inline-flex min-h-[44px] items-center break-all font-semibold text-[var(--blue)] hover:underline"
+              >
+                {SUPPORT_CONTACT.email}
+              </a>
+            </dd>
+          </div>
+        </dl>
       </div>
 
       <div className="space-y-2 border-t border-[var(--line)] pt-4">
