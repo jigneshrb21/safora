@@ -254,7 +254,18 @@ All other transitions return `409 INVALID_STATUS_TRANSITION`.
 
 ### `GET /shops/mine`
 - **Role:** `OWNER`, `STAFF`. Returns the caller's shop(s), including `PENDING`/`REJECTED`/`SUSPENDED` shops for owners.
-- **Response `200 OK`:** `{ "items": [ /* shop summaries with latest rejection reason if any */ ] }`.
+- **Response `200 OK`:** `{ "items": [ /* shop summaries with latestRejectionReason (for REJECTED) and latestStatusReason (for REJECTED or SUSPENDED) */ ] }`.
+
+### `GET /shops/{id}/manage`
+- **Role:** `OWNER` (owner of shop only; `STAFF` denied with `403`). Works for `PENDING`, `REJECTED`, `APPROVED`, and `SUSPENDED` shops.
+- **Response `200 OK`:** Shop details, `hours[]`, `photos[]` (`id`, `kind`, `url`, `mimeType`, `sizeBytes`, `sortOrder`, `createdAt` — no `imagekitFileId` or `filePath`), **all** `services[]` (active and inactive), `onlineBookingEnabled`, `latestRejectionReason`, and `latestStatusReason` (for `REJECTED` or `SUSPENDED`). No document URLs or storage IDs are returned.
+- **Errors:** `403 FORBIDDEN`, `404 NOT_FOUND`.
+
+### `PATCH /shops/{id}/open-state`
+- **Role:** `OWNER` or active `STAFF` of that shop. Updates `openState` (`OPEN | BUSY | CLOSED`) and logs the transition without personal data (`shopId`, `actorId`, `actorRole`, `from`, `to`).
+- **Request:** `{ "openState": "BUSY" }`
+- **Response `200 OK`:** `{ "id": "uuid", "openState": "BUSY" }`
+- **Errors:** `400 VALIDATION_ERROR`, `403 FORBIDDEN`, `404 NOT_FOUND`.
 
 ### `POST /shops`
 - **Role:** `OWNER`. Creates a shop draft in `PENDING` (or validates required assets/rates at submit time — see `POST /shops/{id}/resubmit`).

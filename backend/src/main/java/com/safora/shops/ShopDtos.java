@@ -1,6 +1,8 @@
 package com.safora.shops;
 
 import com.safora.media.MediaDtos;
+import com.safora.media.PhotoKind;
+import com.safora.media.ShopPhoto;
 import com.safora.queue.QueueWaitEstimator;
 import com.safora.services.ServiceDtos;
 import jakarta.validation.Valid;
@@ -105,8 +107,56 @@ public final class ShopDtos {
             String gstin,
             boolean onlineBookingEnabled,
             String latestRejectionReason,
+            String latestStatusReason,
             List<ShopHourResponse> hours
     ) {
+    }
+
+    public record ManagePhotoResponse(
+            UUID id,
+            PhotoKind kind,
+            String url,
+            String mimeType,
+            Integer sizeBytes,
+            int sortOrder,
+            Instant createdAt
+    ) {
+        public static ManagePhotoResponse from(ShopPhoto photo) {
+            return new ManagePhotoResponse(
+                    photo.getId(), photo.getKind(), photo.getUrl(),
+                    photo.getMimeType(), photo.getSizeBytes(), photo.getSortOrder(),
+                    photo.getCreatedAt()
+            );
+        }
+    }
+
+    public record ShopManageResponse(
+            UUID id,
+            String name,
+            String phone,
+            String address,
+            String city,
+            String pinCode,
+            double latitude,
+            double longitude,
+            int bays,
+            ShopType shopType,
+            ShopStatus status,
+            ShopOpenState openState,
+            boolean onlineBookingEnabled,
+            String gstin,
+            String latestRejectionReason,
+            String latestStatusReason,
+            List<ShopHourResponse> hours,
+            List<ManagePhotoResponse> photos,
+            List<ServiceDtos.ServiceResponse> services
+    ) {
+    }
+
+    public record UpdateOpenStateRequest(@NotNull ShopOpenState openState) {
+    }
+
+    public record ShopOpenStateResponse(UUID id, ShopOpenState openState) {
     }
 
     public record OwnerShopListResponse(List<OwnerShopSummaryResponse> items) {

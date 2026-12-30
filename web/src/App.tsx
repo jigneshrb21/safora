@@ -17,6 +17,7 @@ import { CustomerBookingsPage } from './pages/CustomerBookingsPage';
 import { CustomerBookingDetailPage } from './pages/CustomerBookingDetailPage';
 import { CustomerVehiclesPage } from './pages/CustomerVehiclesPage';
 import { PublicTrackingPage, PublicWalkInPage } from './pages/PublicWalkInPages';
+import { PartnerOnboardingPage } from './pages/PartnerOnboardingPage';
 import {
   PrivacyPage,
   RefundPolicyPage,
@@ -116,6 +117,14 @@ export function AppRoutes() {
           element={
             <ProtectedRoute allowedRoles={['OWNER', 'STAFF']}>
               <PartnerHomePage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/partner/onboarding"
+          element={
+            <ProtectedRoute allowedRoles={['OWNER']}>
+              <PartnerOnboardingPage />
             </ProtectedRoute>
           }
         />

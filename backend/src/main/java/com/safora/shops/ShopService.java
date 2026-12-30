@@ -24,6 +24,9 @@ import com.safora.services.ServicePrice;
 import com.safora.services.ServicePriceRepository;
 import com.safora.services.ServiceRepository;
 import com.safora.services.VehicleType;
+import com.safora.users.UserRole;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
@@ -44,6 +47,8 @@ import java.util.stream.Collectors;
 
 @Service
 public class ShopService {
+
+    private static final Logger log = LoggerFactory.getLogger(ShopService.class);
 
     private final ShopRepository shopRepository;
     private final ShopHoursRepository shopHoursRepository;
@@ -104,7 +109,7 @@ public class ShopService {
         );
         shopRepository.save(shop);
         List<ShopHours> hours = saveHours(shop.getId(), request.hours(), now);
-        return toOwnerSummary(shop, hours, false, null);
+        return toOwnerSummary(shop, hours, false, null, null);
     }
 
     @Transactional
@@ -158,7 +163,63 @@ public class ShopService {
 
         boolean feeActive = shopFeeRepository.hasActiveFee(shopId, now);
         String rejection = latestRejectionReason(shopId, shop.getStatus());
-        return toOwnerSummary(shop, hours, feeActive, rejection);
+        String statusReason = latestStatusReason(shopId, shop.getStatus());
+        return toOwnerSummary(shop, hours, feeActive, rejection, statusReason);
+    }
+
+    @Transactional
+    public ShopDtos.ShopOpenStateResponse updateOpenState(UUID actorId, UserRole role, UUID shopId,
+                                                          ShopOpenState newState) {
+        Shop shop = shopRepository.findByIdForUpdate(shopId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Shop not found."));
+        boolean authorized;
+        if (role == UserRole.OWNER) {
+            authorized = shop.getOwnerId().equals(actorId);
+        } else if (role == UserRole.STAFF) {
+            authorized = shopStaffRepository.findByShopIdAndUserId(shopId, actorId)
+                    .map(ShopStaff::isActive)
+                    .orElse(false);
+        } else {
+            authorized = false;
+        }
+        if (!authorized) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not have access to this shop.");
+        }
+
+        ShopOpenState previous = shop.getOpenState();
+        if (previous != newState) {
+            shop.updateOpenState(newState, Instant.now());
+            shopRepository.save(shop);
+            log.info("Shop openState changed: shopId={}, actorId={}, actorRole={}, from={}, to={}",
+                    shopId, actorId, role, previous, newState);
+        }
+        return new ShopDtos.ShopOpenStateResponse(shop.getId(), shop.getOpenState());
+    }
+
+    @Transactional(readOnly = true)
+    public ShopDtos.ShopManageResponse getOwnerShopManage(UUID ownerId, UUID shopId) {
+        Shop shop = shopRepository.findById(shopId)
+                .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, "NOT_FOUND", "Shop not found."));
+        if (!shop.getOwnerId().equals(ownerId)) {
+            throw new ApiException(HttpStatus.FORBIDDEN, "FORBIDDEN", "You do not own this shop.");
+        }
+        Instant now = Instant.now();
+        boolean onlineEnabled = shopFeeRepository.hasActiveFee(shopId, now);
+        List<ShopDtos.ShopHourResponse> hours = shopHoursRepository.findByShopIdOrderByWeekdayAsc(shopId).stream()
+                .map(ShopDtos.ShopHourResponse::from).toList();
+        List<ShopDtos.ManagePhotoResponse> photos = shopPhotoRepository
+                .findByShopIdOrderBySortOrderAscCreatedAtAsc(shopId).stream()
+                .map(ShopDtos.ManagePhotoResponse::from).toList();
+        List<ServiceDtos.ServiceResponse> services = catalogService.listAllServicesForShop(shopId);
+        String rejectionReason = latestRejectionReason(shopId, shop.getStatus());
+        String statusReason = latestStatusReason(shopId, shop.getStatus());
+
+        return new ShopDtos.ShopManageResponse(
+                shop.getId(), shop.getName(), shop.getPhone(), shop.getAddress(), shop.getCity(),
+                shop.getPinCode(), shop.getLatitude(), shop.getLongitude(), shop.getBays(),
+                shop.getShopType(), shop.getStatus(), shop.getOpenState(), onlineEnabled,
+                shop.getGstin(), rejectionReason, statusReason, hours, photos, services
+        );
     }
 
     @Transactional
@@ -201,7 +262,8 @@ public class ShopService {
                         s,
                         shopHoursRepository.findByShopIdOrderByWeekdayAsc(s.getId()),
                         activeFees.contains(s.getId()),
-                        latestRejectionReason(s.getId(), s.getStatus())
+                        latestRejectionReason(s.getId(), s.getStatus()),
+                        latestStatusReason(s.getId(), s.getStatus())
                 ))
                 .toList();
         return new ShopDtos.OwnerShopListResponse(items);
@@ -435,12 +497,26 @@ public class ShopService {
                 .orElse(null);
     }
 
+    private String latestStatusReason(UUID shopId, ShopStatus status) {
+        if (status != ShopStatus.REJECTED && status != ShopStatus.SUSPENDED) {
+            return null;
+        }
+        ApprovalDecision expected = status == ShopStatus.REJECTED
+                ? ApprovalDecision.REJECTED
+                : ApprovalDecision.SUSPENDED;
+        return approvalRepository.findFirstByShopIdOrderByCreatedAtDesc(shopId)
+                .filter(a -> a.getDecision() == expected)
+                .map(Approval::getReason)
+                .orElse(null);
+    }
+
     private ShopDtos.OwnerShopSummaryResponse toOwnerSummary(Shop s, List<ShopHours> hours,
-                                                              boolean onlineEnabled, String rejectionReason) {
+                                                              boolean onlineEnabled, String rejectionReason,
+                                                              String statusReason) {
         return new ShopDtos.OwnerShopSummaryResponse(
                 s.getId(), s.getName(), s.getPhone(), s.getAddress(), s.getCity(), s.getPinCode(),
                 s.getLatitude(), s.getLongitude(), s.getBays(), s.getShopType(), s.getStatus(),
-                s.getOpenState(), s.getGstin(), onlineEnabled, rejectionReason,
+                s.getOpenState(), s.getGstin(), onlineEnabled, rejectionReason, statusReason,
                 hours.stream().map(ShopDtos.ShopHourResponse::from).toList()
         );
     }

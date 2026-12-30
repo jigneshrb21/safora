@@ -1,4 +1,15 @@
-import type { BookingStatus, ServiceType, ShopOpenState, VehicleType, WaitRange } from './types';
+import type {
+  BookingSource,
+  BookingStatus,
+  DocumentKind,
+  PaidMode,
+  ServiceType,
+  ShopOpenState,
+  ShopStatus,
+  ShopType,
+  VehicleType,
+  WaitRange,
+} from './types';
 
 export const IST_TIME_ZONE = 'Asia/Kolkata';
 
@@ -152,4 +163,75 @@ export function bookingStatusMeta(status: BookingStatus): {
     case 'NO_SHOW':
       return { label: 'No-show', tone: 'danger' };
   }
+}
+
+export function shopStatusMeta(status: ShopStatus): {
+  label: string;
+  tone: 'neutral' | 'blue' | 'aqua' | 'ok' | 'warn' | 'danger';
+} {
+  switch (status) {
+    case 'PENDING':
+      return { label: 'Pending review', tone: 'warn' };
+    case 'APPROVED':
+      return { label: 'Approved', tone: 'ok' };
+    case 'REJECTED':
+      return { label: 'Rejected', tone: 'danger' };
+    case 'SUSPENDED':
+      return { label: 'Suspended', tone: 'danger' };
+  }
+}
+
+export const SHOP_TYPE_LABELS: Record<ShopType, string> = {
+  BIKE: 'Bikes only',
+  CAR: 'Cars only',
+  BOTH: 'Bikes & cars',
+};
+
+export const DOCUMENT_KIND_LABELS: Record<DocumentKind, string> = {
+  ADDRESS_PROOF: 'Address proof (required)',
+  OWNER_ID: 'Owner ID (optional)',
+  GST_PROOF: 'GST proof (optional)',
+};
+
+export const BOOKING_SOURCE_LABELS: Record<BookingSource, string> = {
+  ONLINE: 'Online',
+  QR_WALK_IN: 'QR walk-in',
+  STAFF_WALK_IN: 'Walk-in',
+};
+
+export const PAID_MODE_LABELS: Record<PaidMode, string> = {
+  CASH: 'Cash',
+  UPI: 'UPI',
+  CARD: 'Card',
+  OTHER: 'Other',
+};
+
+export function allowedVehiclesForShopType(shopType: ShopType): VehicleType[] {
+  switch (shopType) {
+    case 'BIKE':
+      return ['BIKE'];
+    case 'CAR':
+      return ['HATCHBACK', 'SEDAN', 'SUV'];
+    case 'BOTH':
+      return ['BIKE', 'HATCHBACK', 'SEDAN', 'SUV'];
+  }
+}
+
+export function rupeesInputToPaise(value: string): number | null {
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) return null;
+  return Math.round(num * 100);
+}
+
+export function paiseToRupeesInput(paise: number): string {
+  const rupees = paise / 100;
+  return Number.isInteger(rupees) ? String(rupees) : rupees.toFixed(2);
+}
+
+export function formatBytes(bytes: number | null): string {
+  if (!bytes || bytes <= 0) return '';
+  if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }

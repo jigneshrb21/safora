@@ -113,7 +113,15 @@ public class CatalogService {
 
     @Transactional(readOnly = true)
     public List<ServiceDtos.ServiceResponse> listActiveServicesForShop(UUID shopId) {
-        List<ServiceEntity> services = serviceRepository.findByShopIdAndActiveTrueOrderByCreatedAtAsc(shopId);
+        return toServiceResponses(serviceRepository.findByShopIdAndActiveTrueOrderByCreatedAtAsc(shopId));
+    }
+
+    @Transactional(readOnly = true)
+    public List<ServiceDtos.ServiceResponse> listAllServicesForShop(UUID shopId) {
+        return toServiceResponses(serviceRepository.findByShopIdOrderByCreatedAtAsc(shopId));
+    }
+
+    private List<ServiceDtos.ServiceResponse> toServiceResponses(List<ServiceEntity> services) {
         if (services.isEmpty()) {
             return List.of();
         }

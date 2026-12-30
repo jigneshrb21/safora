@@ -514,6 +514,149 @@ class ShopAndAdminIntegrationTest {
         assertThat(totalPhotos).isEqualTo(10);
     }
 
+    @Test
+    void ownerManageEndpointWorksAcrossStatusesHidesStorageIdsAndDeniesStaff() throws Exception {
+        String ownerToken = registerAndGetToken("Owner", "9400000001", "owner-m@safora.test", "OWNER");
+        String otherOwnerToken = registerAndGetToken("Other Owner", "9400000002", "other-m@safora.test", "OWNER");
+        String adminToken = createAndLoginAdmin("9400000099", "admin-m@safora.test", "AdminPass123!");
+
+        HttpResponse<String> createRes = post("/api/v1/shops",
+                "{\"name\":\"Draft Wash\",\"phone\":\"9400000001\",\"address\":\"1 Road\",\"city\":\"Pune\","
+                        + "\"pinCode\":\"411001\",\"latitude\":18.5,\"longitude\":73.8,\"bays\":2,\"shopType\":\"BIKE\","
+                        + "\"hours\":[{\"weekday\":1,\"opensAt\":\"09:00\",\"closesAt\":\"19:00\",\"closed\":false}]}",
+                bearer(ownerToken));
+        assertThat(createRes.statusCode()).isEqualTo(201);
+        String shopId = extractJson(createRes.body(), "id");
+
+        // Upload front photo + address proof + services while PENDING
+        fakeStorage.putFile("ik_front_m", "/shops/" + shopId + "/photos/front.jpg",
+                "https://ik.fake/shops/" + shopId + "/photos/front.jpg", "image/jpeg", 12345, false);
+        assertThat(post("/api/v1/shops/" + shopId + "/photos",
+                "{\"kind\":\"FRONT\",\"imagekitFileId\":\"ik_front_m\"}", bearer(ownerToken)).statusCode()).isEqualTo(201);
+
+        fakeStorage.putFile("ik_addr_m", "/shops/" + shopId + "/documents/addr.pdf",
+                "https://ik.fake/shops/" + shopId + "/documents/addr.pdf", "application/pdf", 22222, true);
+        assertThat(post("/api/v1/shops/" + shopId + "/documents",
+                "{\"kind\":\"ADDRESS_PROOF\",\"imagekitFileId\":\"ik_addr_m\"}", bearer(ownerToken)).statusCode()).isEqualTo(201);
+
+        HttpResponse<String> bikeSvc = post("/api/v1/shops/" + shopId + "/services",
+                "{\"name\":\"Bike Wash\",\"type\":\"BIKE_WASH\",\"prices\":[{\"vehicleType\":\"BIKE\",\"pricePaise\":10000,\"durationMin\":15}]}",
+                bearer(ownerToken));
+        assertThat(bikeSvc.statusCode()).isEqualTo(201);
+
+        HttpResponse<String> customSvc = post("/api/v1/shops/" + shopId + "/services",
+                "{\"name\":\"Chain Lube\",\"type\":\"CUSTOM\",\"prices\":[{\"vehicleType\":\"BIKE\",\"pricePaise\":5000,\"durationMin\":10}]}",
+                bearer(ownerToken));
+        assertThat(customSvc.statusCode()).isEqualTo(201);
+        String customSvcId = extractJson(customSvc.body(), "id");
+        assertThat(delete("/api/v1/shops/" + shopId + "/services/" + customSvcId, bearer(ownerToken)).statusCode()).isEqualTo(204);
+
+        // Create staff member linked to this shop
+        assertThat(post("/api/v1/shops/" + shopId + "/staff",
+                "{\"name\":\"Staff M\",\"phone\":\"9400000003\",\"temporaryPassword\":\"TempPass123!\"}",
+                bearer(ownerToken)).statusCode()).isEqualTo(201);
+        String staffTempToken = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"9400000003\",\"password\":\"TempPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "accessToken");
+        assertThat(post("/api/v1/auth/change-password",
+                "{\"currentPassword\":\"TempPass123!\",\"newPassword\":\"NewStaffPass123!\"}",
+                bearer(staffTempToken)).statusCode()).isEqualTo(200);
+        String staffToken = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"9400000003\",\"password\":\"NewStaffPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "accessToken");
+
+        // Owner can read /manage while PENDING; sees both active and inactive services, photo URL, NO storage IDs or doc links
+        HttpResponse<String> managePending = get("/api/v1/shops/" + shopId + "/manage", bearer(ownerToken));
+        assertThat(managePending.statusCode()).isEqualTo(200);
+        assertThat(managePending.body()).contains("\"status\":\"PENDING\"");
+        assertThat(managePending.body()).contains("Bike Wash");
+        assertThat(managePending.body()).contains("Chain Lube");
+        assertThat(managePending.body()).contains("\"active\":false");
+        assertThat(managePending.body()).contains("front.jpg");
+        assertThat(managePending.body()).doesNotContain("imagekitFileId");
+        assertThat(managePending.body()).doesNotContain("filePath");
+        assertThat(managePending.body()).doesNotContain("ik_front_m");
+        assertThat(managePending.body()).doesNotContain("ik_addr_m");
+        assertThat(managePending.body()).doesNotContain("documents");
+
+        // Staff and other owner denied
+        assertThat(get("/api/v1/shops/" + shopId + "/manage", bearer(staffToken)).statusCode()).isEqualTo(403);
+        assertThat(get("/api/v1/shops/" + shopId + "/manage", bearer(otherOwnerToken)).statusCode()).isEqualTo(403);
+
+        // Reject and verify latestRejectionReason + latestStatusReason
+        assertThat(post("/api/v1/admin/shops/" + shopId + "/decision",
+                "{\"decision\":\"REJECTED\",\"reason\":\"Blurry front photo\"}", bearer(adminToken)).statusCode()).isEqualTo(200);
+        HttpResponse<String> mineRejected = get("/api/v1/shops/mine", bearer(ownerToken));
+        assertThat(mineRejected.statusCode()).isEqualTo(200);
+        assertThat(mineRejected.body()).contains("\"latestRejectionReason\":\"Blurry front photo\"");
+        assertThat(mineRejected.body()).contains("\"latestStatusReason\":\"Blurry front photo\"");
+
+        // Resubmit, approve, suspend -> latestStatusReason shows suspension reason while latestRejectionReason is null
+        assertThat(post("/api/v1/shops/" + shopId + "/resubmit", "{}", bearer(ownerToken)).statusCode()).isEqualTo(200);
+        assertThat(post("/api/v1/admin/shops/" + shopId + "/decision",
+                "{\"decision\":\"APPROVED\",\"reason\":\"Looks good\"}", bearer(adminToken)).statusCode()).isEqualTo(200);
+        assertThat(post("/api/v1/admin/shops/" + shopId + "/decision",
+                "{\"decision\":\"SUSPENDED\",\"reason\":\"Safety audit pending\"}", bearer(adminToken)).statusCode()).isEqualTo(200);
+
+        HttpResponse<String> mineSuspended = get("/api/v1/shops/mine", bearer(ownerToken));
+        assertThat(mineSuspended.statusCode()).isEqualTo(200);
+        assertThat(mineSuspended.body()).contains("\"latestStatusReason\":\"Safety audit pending\"");
+        assertThat(mineSuspended.body()).contains("\"latestRejectionReason\":null");
+
+        HttpResponse<String> manageSuspended = get("/api/v1/shops/" + shopId + "/manage", bearer(ownerToken));
+        assertThat(manageSuspended.statusCode()).isEqualTo(200);
+        assertThat(manageSuspended.body()).contains("\"latestStatusReason\":\"Safety audit pending\"");
+    }
+
+    @Test
+    void openStatePatchAllowsOwnerAndActiveStaffAndDeniesOthers() throws Exception {
+        String ownerToken = registerAndGetToken("Owner", "9500000001", "owner-o@safora.test", "OWNER");
+        String otherOwnerToken = registerAndGetToken("Other Owner", "9500000002", "other-o@safora.test", "OWNER");
+        String customerToken = registerAndGetToken("Customer", "9500000003", "cust-o@safora.test", "CUSTOMER");
+
+        String shopId = extractJson(post("/api/v1/shops",
+                "{\"name\":\"Quick Wash\",\"phone\":\"9500000001\",\"address\":\"5 Road\",\"city\":\"Pune\","
+                        + "\"pinCode\":\"411001\",\"latitude\":18.5,\"longitude\":73.8,\"bays\":2,\"shopType\":\"BIKE\"}",
+                bearer(ownerToken)).body(), "id");
+
+        String staffUserId = extractJson(post("/api/v1/shops/" + shopId + "/staff",
+                "{\"name\":\"Staff O\",\"phone\":\"9500000004\",\"temporaryPassword\":\"TempPass123!\"}",
+                bearer(ownerToken)).body(), "userId");
+        String staffTempToken = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"9500000004\",\"password\":\"TempPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "accessToken");
+        assertThat(post("/api/v1/auth/change-password",
+                "{\"currentPassword\":\"TempPass123!\",\"newPassword\":\"NewStaffPass123!\"}",
+                bearer(staffTempToken)).statusCode()).isEqualTo(200);
+        String staffToken = extractJson(post("/api/v1/auth/login",
+                "{\"identifier\":\"9500000004\",\"password\":\"NewStaffPass123!\",\"clientType\":\"MOBILE\"}",
+                Map.of()).body(), "accessToken");
+
+        // Active staff can switch OPEN -> BUSY
+        HttpResponse<String> staffRes = patch("/api/v1/shops/" + shopId + "/open-state",
+                "{\"openState\":\"BUSY\"}", bearer(staffToken));
+        assertThat(staffRes.statusCode()).isEqualTo(200);
+        assertThat(staffRes.body()).contains("\"openState\":\"BUSY\"");
+
+        // Owner can switch BUSY -> CLOSED
+        HttpResponse<String> ownerRes = patch("/api/v1/shops/" + shopId + "/open-state",
+                "{\"openState\":\"CLOSED\"}", bearer(ownerToken));
+        assertThat(ownerRes.statusCode()).isEqualTo(200);
+        assertThat(ownerRes.body()).contains("\"openState\":\"CLOSED\"");
+
+        // Others denied
+        assertThat(patch("/api/v1/shops/" + shopId + "/open-state",
+                "{\"openState\":\"OPEN\"}", bearer(otherOwnerToken)).statusCode()).isEqualTo(403);
+        assertThat(patch("/api/v1/shops/" + shopId + "/open-state",
+                "{\"openState\":\"OPEN\"}", bearer(customerToken)).statusCode()).isEqualTo(403);
+
+        // Deactivated staff loses access
+        assertThat(patch("/api/v1/shops/" + shopId + "/staff/" + staffUserId,
+                "{\"active\":false}", bearer(ownerToken)).statusCode()).isEqualTo(200);
+        assertThat(patch("/api/v1/shops/" + shopId + "/open-state",
+                "{\"openState\":\"OPEN\"}", bearer(staffToken)).statusCode()).isIn(401, 403);
+    }
+
     @TestConfiguration
     static class FakeStorageConfig {
         @Bean

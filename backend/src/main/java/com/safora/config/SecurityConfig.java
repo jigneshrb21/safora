@@ -68,6 +68,8 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/api/v1/shops/*/walk-ins").hasAnyRole("OWNER", "STAFF")
                         .requestMatchers(HttpMethod.GET, "/api/v1/shops/*/earnings", "/api/v1/shops/*/fees").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/shops").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/api/v1/shops/*/manage").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.PATCH, "/api/v1/shops/*/open-state").hasAnyRole("OWNER", "STAFF")
                         .requestMatchers(HttpMethod.PUT, "/api/v1/shops/*").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/api/v1/shops/*/resubmit").hasRole("OWNER")
                         .requestMatchers("/api/v1/shops/*/media/**",

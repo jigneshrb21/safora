@@ -293,3 +293,194 @@ export const CANCELLABLE_BOOKING_STATUSES: ReadonlySet<BookingStatus> = new Set(
   'ACCEPTED',
   'WAITING',
 ]);
+
+export type PhotoKind = 'FRONT' | 'GALLERY';
+export type DocumentKind = 'ADDRESS_PROOF' | 'OWNER_ID' | 'GST_PROOF';
+
+export interface OwnerShopSummary {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  pinCode: string;
+  latitude: number;
+  longitude: number;
+  bays: number;
+  shopType: ShopType;
+  status: ShopStatus;
+  openState: ShopOpenState;
+  gstin: string | null;
+  onlineBookingEnabled: boolean;
+  latestRejectionReason: string | null;
+  latestStatusReason: string | null;
+  hours: ShopHour[];
+}
+
+export interface OwnerShopListResponse {
+  items: OwnerShopSummary[];
+}
+
+export interface ManageShopPhoto {
+  id: string;
+  kind: PhotoKind;
+  url: string;
+  mimeType: string;
+  sizeBytes: number | null;
+  sortOrder: number;
+  createdAt: string;
+}
+
+export interface ShopManageDetail {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  pinCode: string;
+  latitude: number;
+  longitude: number;
+  bays: number;
+  shopType: ShopType;
+  status: ShopStatus;
+  openState: ShopOpenState;
+  onlineBookingEnabled: boolean;
+  gstin: string | null;
+  latestRejectionReason: string | null;
+  latestStatusReason: string | null;
+  hours: ShopHour[];
+  photos: ManageShopPhoto[];
+  services: ShopServiceItem[];
+}
+
+export interface ShopHourInput {
+  weekday: number;
+  opensAt: string | null;
+  closesAt: string | null;
+  closed: boolean;
+}
+
+export interface CreateShopRequest {
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  pinCode: string;
+  latitude: number;
+  longitude: number;
+  bays: number;
+  shopType: ShopType;
+  gstin: string | null;
+  hours: ShopHourInput[];
+}
+
+export interface UpdateShopRequest extends CreateShopRequest {
+  openState?: ShopOpenState;
+}
+
+export interface ServicePriceInput {
+  vehicleType: VehicleType;
+  pricePaise: number;
+  durationMin: number;
+}
+
+export interface CreateServiceRequest {
+  name: string;
+  type: ServiceType;
+  description: string | null;
+  prices: ServicePriceInput[];
+}
+
+export interface UpdateServiceRequest {
+  name: string;
+  description: string | null;
+  active?: boolean;
+  prices: ServicePriceInput[];
+}
+
+export interface MediaSignatureResponse {
+  uploadUrl: string;
+  token: string;
+  publicKey: string;
+  urlEndpoint: string;
+  folder: string;
+  fileName: string;
+  isPrivateFile: boolean;
+  checks: string;
+  expiresAt: number;
+}
+
+export interface DocumentMetadata {
+  id: string;
+  kind: DocumentKind;
+  mimeType: string;
+  sizeBytes: number | null;
+  createdAt: string;
+}
+
+export interface DocumentListResponse {
+  items: DocumentMetadata[];
+}
+
+export interface SignedUrlResponse {
+  url: string;
+  expiresInSeconds: number;
+}
+
+export interface StaffMember {
+  userId: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  active: boolean;
+  mustChangePassword: boolean;
+  createdAt: string;
+}
+
+export interface StaffListResponse {
+  items: StaffMember[];
+}
+
+export interface QueueResponse {
+  shopId: string;
+  bays: number;
+  openState: ShopOpenState;
+  onlineBookingEnabled: boolean;
+  requests: Booking[];
+  accepted: Booking[];
+  waiting: Booking[];
+  washing: Booking[];
+  done: Booking[];
+}
+
+export interface EarningsResponse {
+  shopId: string;
+  from: string;
+  to: string;
+  totalBookings: number;
+  totalPaise: number;
+  byPaymentMode: Record<PaidMode, number>;
+}
+
+export interface ShopFeeRecord {
+  id: string;
+  shopId: string;
+  adminId: string;
+  amountPaise: number;
+  validFrom: string;
+  validTo: string;
+  reference: string | null;
+  note: string | null;
+  createdAt: string;
+}
+
+export interface OwnerFeesResponse {
+  onlineBookingEnabled: boolean;
+  currentValidTo: string | null;
+  items: ShopFeeRecord[];
+}
+
+export interface ShopQrResponse {
+  shopId: string;
+  walkInUrl: string;
+}

@@ -112,6 +112,11 @@ public class Shop {
         this.updatedAt = now;
     }
 
+    public void updateOpenState(ShopOpenState openState, Instant now) {
+        this.openState = openState;
+        this.updatedAt = now;
+    }
+
     public UUID getId() { return id; }
     public UUID getOwnerId() { return ownerId; }
     public String getName() { return name; }
