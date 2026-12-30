@@ -1,7 +1,7 @@
 # AGENTS.md — Safora Project Rules
 
 ## Current Phase
-- **Active phase:** Phase 6 — Web app and map (Step 6.1: design system, landing page, auth, and Cloudflare Pages proxy in `web/`).
+- **Active phase:** Phase 6 — Web app and map (Step 6.4: admin console in `web/`).
 - Work **only** on the current phase. Do not write mobile UI features or jump ahead to later phases until the user explicitly advances the phase.
 
 ## Monorepo Layout

@@ -161,6 +161,9 @@ describe('Web app auth and routing flows', () => {
       if (url === '/api/v1/auth/admin/verify-totp') {
         return mockJson({ user: ADMIN_USER, expiresInSeconds: 900 });
       }
+      if (url.startsWith('/api/v1/admin/shops?')) {
+        return mockJson({ items: [], page: 0, size: 20, totalElements: 0, totalPages: 0 });
+      }
       return mockJson({}, 404);
     });
 
@@ -176,7 +179,7 @@ describe('Web app auth and routing flows', () => {
     await user.type(screen.getByLabelText(/6-digit totp code/i), '123456');
     await user.click(screen.getByRole('button', { name: /verify and login/i }));
 
-    expect(await screen.findByRole('heading', { name: /admin console/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /admin shops/i })).toBeInTheDocument();
   });
 
   it('redirects directly opened /login/admin-totp back to /login when no in-memory token exists', async () => {

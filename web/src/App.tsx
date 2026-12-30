@@ -22,16 +22,15 @@ import { PartnerQueuePage } from './pages/PartnerQueuePage';
 import { OwnerShopPage } from './pages/OwnerShopPage';
 import { OwnerStaffPage } from './pages/OwnerStaffPage';
 import { OwnerEarningsPage } from './pages/OwnerEarningsPage';
+import { AdminShopsPage } from './pages/AdminShopsPage';
+import { AdminShopDetailPage } from './pages/AdminShopDetailPage';
 import {
   PrivacyPage,
   RefundPolicyPage,
   SupportPage,
   TermsPage,
 } from './pages/PublicInfoPages';
-import {
-  AdminHomePage,
-  NotFoundPage,
-} from './pages/RoleHomePages';
+import { NotFoundPage } from './pages/RoleHomePages';
 
 function createQueryClient() {
   return new QueryClient({
@@ -159,7 +158,15 @@ export function AppRoutes() {
           path="/admin"
           element={
             <ProtectedRoute allowedRoles={['ADMIN']}>
-              <AdminHomePage />
+              <AdminShopsPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/admin/shops/:shopId"
+          element={
+            <ProtectedRoute allowedRoles={['ADMIN']}>
+              <AdminShopDetailPage />
             </ProtectedRoute>
           }
         />

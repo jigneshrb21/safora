@@ -149,9 +149,9 @@ function navItemsForRole(role: UserRole): NavItem[] {
   return [
     {
       to: homePath,
-      label: 'Console',
+      label: 'Shops',
       Icon: ShopsIcon,
-      matches: (p) => p === homePath,
+      matches: (p) => p === homePath || p.startsWith('/admin/shops'),
     },
     {
       to: '/account',

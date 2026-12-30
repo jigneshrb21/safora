@@ -484,3 +484,71 @@ export interface ShopQrResponse {
   shopId: string;
   walkInUrl: string;
 }
+
+export type ApprovalDecision = 'APPROVED' | 'REJECTED' | 'SUSPENDED' | 'REINSTATED';
+
+export interface AdminShopSummary {
+  id: string;
+  name: string;
+  phone: string;
+  city: string;
+  pinCode: string;
+  shopType: ShopType;
+  status: ShopStatus;
+  openState: ShopOpenState;
+  onlineBookingEnabled: boolean;
+  createdAt: string;
+}
+
+export interface AdminOwnerContact {
+  id: string;
+  name: string;
+  phone: string;
+  email: string | null;
+}
+
+export interface AdminApproval {
+  id: string;
+  adminId: string;
+  decision: ApprovalDecision;
+  reason: string | null;
+  createdAt: string;
+}
+
+export interface AdminShopDetail {
+  id: string;
+  name: string;
+  phone: string;
+  address: string;
+  city: string;
+  pinCode: string;
+  latitude: number;
+  longitude: number;
+  bays: number;
+  shopType: ShopType;
+  status: ShopStatus;
+  openState: ShopOpenState;
+  gstin: string | null;
+  owner: AdminOwnerContact | null;
+  onlineBookingEnabled: boolean;
+  feeValidTo: string | null;
+  hours: ShopHour[];
+  photos: ShopPhoto[];
+  documents: DocumentMetadata[];
+  services: ShopServiceItem[];
+  approvals: AdminApproval[];
+}
+
+export interface AdminDecisionResponse {
+  shopId: string;
+  status: ShopStatus;
+  approval: AdminApproval;
+}
+
+export interface CreateShopFeeRequest {
+  amountPaise: number;
+  validFrom: string;
+  validTo: string;
+  reference: string | null;
+  note: string | null;
+}
