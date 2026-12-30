@@ -110,8 +110,8 @@ describe('Site footer and public policy/support pages', () => {
     expect(phoneLink).toHaveAttribute('href', 'tel:+919322249207');
     expect(phoneLink).toHaveClass('min-h-[44px]');
 
-    const emailLink = screen.getByRole('link', { name: 'jigneshrb21@gmail.com' });
-    expect(emailLink).toHaveAttribute('href', 'mailto:jigneshrb21@gmail.com');
+    const emailLink = screen.getByRole('link', { name: 'saforaofficial01@gmail.com' });
+    expect(emailLink).toHaveAttribute('href', 'mailto:saforaofficial01@gmail.com');
     expect(emailLink).toHaveClass('min-h-[44px]');
   });
 
