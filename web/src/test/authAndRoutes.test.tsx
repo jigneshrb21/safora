@@ -102,6 +102,9 @@ describe('Web app auth and routing flows', () => {
     const nav = screen.getByRole('navigation', { name: /main navigation/i });
     expect(within(nav).getByRole('link', { name: /^login$/i })).toBeInTheDocument();
     expect(within(nav).getByRole('link', { name: /^signup$/i })).toBeInTheDocument();
+    const illustration = screen.getByTestId('hero-illustration');
+    expect(illustration).toHaveClass('w-full', 'max-w-[340px]', 'lg:max-w-[460px]');
+    expect(illustration.parentElement).not.toHaveClass('hidden');
     expect(document.querySelectorAll('.safora-wave-track')).toHaveLength(2);
   });
 

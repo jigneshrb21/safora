@@ -1,11 +1,15 @@
 export function WashHeroIllustration() {
   return (
-    <div className="relative mx-auto w-full max-w-[460px] select-none" aria-hidden="true">
+    <div
+      data-testid="hero-illustration"
+      className="relative mx-auto w-full max-w-[340px] select-none sm:max-w-[420px] lg:max-w-[460px]"
+      aria-hidden="true"
+    >
       <svg
         viewBox="0 0 460 320"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
-        className="h-auto w-full drop-shadow-[0_22px_40px_rgba(21,101,216,0.16)]"
+        className="block h-auto w-full max-w-full drop-shadow-[0_22px_40px_rgba(21,101,216,0.16)]"
       >
         {/* Soft sky backdrop circle & ground pool */}
         <ellipse cx="230" cy="272" rx="196" ry="20" fill="#22B8CF" fillOpacity="0.16" />

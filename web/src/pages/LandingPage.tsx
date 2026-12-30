@@ -57,7 +57,7 @@ export function LandingPage() {
 
       <header className="safora-hero-bg relative overflow-hidden px-5 pb-24 pt-8 sm:pb-28 sm:pt-12">
         <div className="relative z-10 mx-auto max-w-[1040px]">
-          <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
+          <div className="grid items-center gap-6 sm:gap-8 lg:grid-cols-2 lg:gap-12">
             <motion.div
               initial={{ opacity: 0, y: 16 }}
               animate={{ opacity: 1, y: 0 }}
@@ -77,7 +77,7 @@ export function LandingPage() {
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.5, ease: 'easeOut', delay: 0.08 }}
-              className="hidden sm:block"
+              className="w-full"
             >
               <WashHeroIllustration />
             </motion.div>
